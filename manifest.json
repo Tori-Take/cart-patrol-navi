@@ -15,6 +15,7 @@
     "sdkVersion": "^1.0",
     "minPlatformVersion": "0.5.0"
   },
+  "dataAccess": "privileged",
   "studioCompatible": true,
   "studioCompatibleNote": "v2.0.0 で完全カートリッジ化（_ui / _types を内製）。Studio Phase 2 (createBrowserSupabase + chain methods 拡充) に依存。",
   "permissions": [
