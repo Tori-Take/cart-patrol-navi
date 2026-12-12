@@ -49,6 +49,7 @@ export default async function PatrolDetailPage({
     .from('patrol_check_sheets')
     .select('*')
     .eq('id', sheetId)
+    .eq('organization_id', orgId)   // 他社のシートは出さない
     .single()
 
   if (!sheet) notFound()

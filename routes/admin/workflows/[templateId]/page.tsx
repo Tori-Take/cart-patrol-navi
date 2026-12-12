@@ -27,6 +27,7 @@ export default async function WorkflowTemplatePage({
     .from('patrol_workflow_templates')
     .select('*')
     .eq('id', templateId)
+    .eq('organization_id', orgId)   // 他社のテンプレは出さない
     .single()
     .then(r => r.data)
 
