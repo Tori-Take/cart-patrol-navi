@@ -376,7 +376,9 @@ CREATE POLICY "org_isolation" ON patrol_sheet_steps
 -- 写真添付バケット: パトロール項目ごとの現場写真
 -- パス規約: {organization_id}/{sheet_id}/{item_id}/{uuid}.{ext}
 -- 制約: private / 10MB / 画像のみ
--- UPDATE/DELETE は service_role 経由のみ（authenticated には付与しない）
+-- 上げる・消す・閲覧 URL（署名つき URL）はすべて service_role 経由。
+-- 利用者向けの決まり（RLS）は作らない（＝ブラウザから直接は誰も触れない）。
+-- 以前は「ログインしていれば、どの会社の写真でも読める・足せる」決まりがあった（B-3）
 -- ============================================================
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
@@ -394,14 +396,7 @@ VALUES (
 ) ON CONFLICT (id) DO NOTHING;
 
 DROP POLICY IF EXISTS "patrol_attachments_insert" ON storage.objects;
-CREATE POLICY "patrol_attachments_insert" ON storage.objects
-  FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'patrol-attachments');
-
 DROP POLICY IF EXISTS "patrol_attachments_select" ON storage.objects;
-CREATE POLICY "patrol_attachments_select" ON storage.objects
-  FOR SELECT TO authenticated
-  USING (bucket_id = 'patrol-attachments');
 
 -- ============================================================
 -- v2.1.0: ロール定義 / バインディング / 部署管理者スコープ
