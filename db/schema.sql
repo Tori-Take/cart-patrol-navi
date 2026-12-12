@@ -304,72 +304,127 @@ ALTER TABLE patrol_corrective_actions  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patrol_sheet_comments      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patrol_configs             ENABLE ROW LEVEL SECURITY;
 
--- 組織境界ポリシー（organization_id を直接持つテーブル）
-DROP POLICY IF EXISTS "org_isolation" ON patrol_checklist_templates;
-CREATE POLICY "org_isolation" ON patrol_checklist_templates
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
-
-DROP POLICY IF EXISTS "org_isolation" ON patrol_items;
-CREATE POLICY "org_isolation" ON patrol_items
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
-
-DROP POLICY IF EXISTS "org_isolation" ON patrol_workflow_templates;
-CREATE POLICY "org_isolation" ON patrol_workflow_templates
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
-
-DROP POLICY IF EXISTS "org_isolation" ON patrol_check_sheets;
-CREATE POLICY "org_isolation" ON patrol_check_sheets
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
-
-DROP POLICY IF EXISTS "org_isolation" ON patrol_configs;
-CREATE POLICY "org_isolation" ON patrol_configs
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
-
-DROP POLICY IF EXISTS "corrective_actions_org_boundary" ON patrol_corrective_actions;
-CREATE POLICY "corrective_actions_org_boundary" ON patrol_corrective_actions
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
-
-DROP POLICY IF EXISTS "org_isolation" ON patrol_sheet_comments;
-CREATE POLICY "org_isolation" ON patrol_sheet_comments
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
-
--- サブテーブル（親テーブルの組織で判定）
-DROP POLICY IF EXISTS "org_isolation" ON patrol_workflow_steps;
-CREATE POLICY "org_isolation" ON patrol_workflow_steps
-  FOR ALL TO authenticated
-  USING (
-    template_id IN (
-      SELECT id FROM patrol_workflow_templates
-      WHERE organization_id = (auth.jwt() ->> 'organization_id')::uuid
-    )
+-- ─── 表の鍵（2026-12-13 B-2：docs/plan-naibu-kagi.md）──────────────────
+-- 読むのは同じ会社（ログイン時の札の会社ID）だけ・書くのはサーバー（getAdminSupabase）だけ。
+-- 画面3つ（patrol-layout / NewPatrolClient / EditPatrolClient）がブラウザから読むため、読みは残す。
+alter table patrol_checklist_templates enable row level security;
+drop policy if exists "org_isolation" on patrol_checklist_templates;
+drop policy if exists patrol_checklist_templates_org_select on patrol_checklist_templates;
+create policy patrol_checklist_templates_org_select on patrol_checklist_templates
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
   );
+revoke all on patrol_checklist_templates from anon, authenticated;
+grant select on patrol_checklist_templates to authenticated;
+grant select, insert, update, delete on patrol_checklist_templates to service_role;
 
-DROP POLICY IF EXISTS "org_isolation" ON patrol_sheet_items;
-CREATE POLICY "org_isolation" ON patrol_sheet_items
-  FOR ALL TO authenticated
-  USING (
-    sheet_id IN (
-      SELECT id FROM patrol_check_sheets
-      WHERE organization_id = (auth.jwt() ->> 'organization_id')::uuid
-    )
+alter table patrol_items enable row level security;
+drop policy if exists "org_isolation" on patrol_items;
+drop policy if exists patrol_items_org_select on patrol_items;
+create policy patrol_items_org_select on patrol_items
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
   );
+revoke all on patrol_items from anon, authenticated;
+grant select on patrol_items to authenticated;
+grant select, insert, update, delete on patrol_items to service_role;
 
-DROP POLICY IF EXISTS "org_isolation" ON patrol_sheet_steps;
-CREATE POLICY "org_isolation" ON patrol_sheet_steps
-  FOR ALL TO authenticated
-  USING (
-    sheet_id IN (
-      SELECT id FROM patrol_check_sheets
-      WHERE organization_id = (auth.jwt() ->> 'organization_id')::uuid
-    )
+alter table patrol_workflow_templates enable row level security;
+drop policy if exists "org_isolation" on patrol_workflow_templates;
+drop policy if exists patrol_workflow_templates_org_select on patrol_workflow_templates;
+create policy patrol_workflow_templates_org_select on patrol_workflow_templates
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
   );
+revoke all on patrol_workflow_templates from anon, authenticated;
+grant select on patrol_workflow_templates to authenticated;
+grant select, insert, update, delete on patrol_workflow_templates to service_role;
+
+alter table patrol_check_sheets enable row level security;
+drop policy if exists "org_isolation" on patrol_check_sheets;
+drop policy if exists patrol_check_sheets_org_select on patrol_check_sheets;
+create policy patrol_check_sheets_org_select on patrol_check_sheets
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  );
+revoke all on patrol_check_sheets from anon, authenticated;
+grant select on patrol_check_sheets to authenticated;
+grant select, insert, update, delete on patrol_check_sheets to service_role;
+
+alter table patrol_configs enable row level security;
+drop policy if exists "org_isolation" on patrol_configs;
+drop policy if exists patrol_configs_org_select on patrol_configs;
+create policy patrol_configs_org_select on patrol_configs
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  );
+revoke all on patrol_configs from anon, authenticated;
+grant select on patrol_configs to authenticated;
+grant select, insert, update, delete on patrol_configs to service_role;
+
+alter table patrol_corrective_actions enable row level security;
+drop policy if exists "corrective_actions_org_boundary" on patrol_corrective_actions;
+drop policy if exists patrol_corrective_actions_org_select on patrol_corrective_actions;
+create policy patrol_corrective_actions_org_select on patrol_corrective_actions
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  );
+revoke all on patrol_corrective_actions from anon, authenticated;
+grant select on patrol_corrective_actions to authenticated;
+grant select, insert, update, delete on patrol_corrective_actions to service_role;
+
+alter table patrol_sheet_comments enable row level security;
+drop policy if exists "org_isolation" on patrol_sheet_comments;
+drop policy if exists patrol_sheet_comments_org_select on patrol_sheet_comments;
+create policy patrol_sheet_comments_org_select on patrol_sheet_comments
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  );
+revoke all on patrol_sheet_comments from anon, authenticated;
+grant select on patrol_sheet_comments to authenticated;
+grant select, insert, update, delete on patrol_sheet_comments to service_role;
+
+alter table patrol_workflow_steps enable row level security;
+drop policy if exists "org_isolation" on patrol_workflow_steps;
+drop policy if exists patrol_workflow_steps_org_select on patrol_workflow_steps;
+create policy patrol_workflow_steps_org_select on patrol_workflow_steps
+  for select to authenticated using (
+  template_id in (
+    select id from patrol_workflow_templates
+    where organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  )
+  );
+revoke all on patrol_workflow_steps from anon, authenticated;
+grant select on patrol_workflow_steps to authenticated;
+grant select, insert, update, delete on patrol_workflow_steps to service_role;
+
+alter table patrol_sheet_items enable row level security;
+drop policy if exists "org_isolation" on patrol_sheet_items;
+drop policy if exists patrol_sheet_items_org_select on patrol_sheet_items;
+create policy patrol_sheet_items_org_select on patrol_sheet_items
+  for select to authenticated using (
+  sheet_id in (
+    select id from patrol_check_sheets
+    where organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  )
+  );
+revoke all on patrol_sheet_items from anon, authenticated;
+grant select on patrol_sheet_items to authenticated;
+grant select, insert, update, delete on patrol_sheet_items to service_role;
+
+alter table patrol_sheet_steps enable row level security;
+drop policy if exists "org_isolation" on patrol_sheet_steps;
+drop policy if exists patrol_sheet_steps_org_select on patrol_sheet_steps;
+create policy patrol_sheet_steps_org_select on patrol_sheet_steps
+  for select to authenticated using (
+  sheet_id in (
+    select id from patrol_check_sheets
+    where organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  )
+  );
+revoke all on patrol_sheet_steps from anon, authenticated;
+grant select on patrol_sheet_steps to authenticated;
+grant select, insert, update, delete on patrol_sheet_steps to service_role;
 
 -- ============================================================
 -- Storage
@@ -455,20 +510,41 @@ ALTER TABLE patrol_workflow_roles          ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patrol_workflow_role_bindings  ENABLE ROW LEVEL SECURITY;
 ALTER TABLE patrol_dept_admin_scopes       ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "org_isolation" ON patrol_workflow_roles;
-CREATE POLICY "org_isolation" ON patrol_workflow_roles
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
+-- ─── 表の鍵（2026-12-13 B-2：docs/plan-naibu-kagi.md）──────────────────
+-- 読むのは同じ会社（ログイン時の札の会社ID）だけ・書くのはサーバー（getAdminSupabase）だけ。
+-- 画面3つ（patrol-layout / NewPatrolClient / EditPatrolClient）がブラウザから読むため、読みは残す。
+alter table patrol_workflow_roles enable row level security;
+drop policy if exists "org_isolation" on patrol_workflow_roles;
+drop policy if exists patrol_workflow_roles_org_select on patrol_workflow_roles;
+create policy patrol_workflow_roles_org_select on patrol_workflow_roles
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  );
+revoke all on patrol_workflow_roles from anon, authenticated;
+grant select on patrol_workflow_roles to authenticated;
+grant select, insert, update, delete on patrol_workflow_roles to service_role;
 
-DROP POLICY IF EXISTS "org_isolation" ON patrol_workflow_role_bindings;
-CREATE POLICY "org_isolation" ON patrol_workflow_role_bindings
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
+alter table patrol_workflow_role_bindings enable row level security;
+drop policy if exists "org_isolation" on patrol_workflow_role_bindings;
+drop policy if exists patrol_workflow_role_bindings_org_select on patrol_workflow_role_bindings;
+create policy patrol_workflow_role_bindings_org_select on patrol_workflow_role_bindings
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  );
+revoke all on patrol_workflow_role_bindings from anon, authenticated;
+grant select on patrol_workflow_role_bindings to authenticated;
+grant select, insert, update, delete on patrol_workflow_role_bindings to service_role;
 
-DROP POLICY IF EXISTS "org_isolation" ON patrol_dept_admin_scopes;
-CREATE POLICY "org_isolation" ON patrol_dept_admin_scopes
-  FOR ALL TO authenticated
-  USING (organization_id = (auth.jwt() ->> 'organization_id')::uuid);
+alter table patrol_dept_admin_scopes enable row level security;
+drop policy if exists "org_isolation" on patrol_dept_admin_scopes;
+drop policy if exists patrol_dept_admin_scopes_org_select on patrol_dept_admin_scopes;
+create policy patrol_dept_admin_scopes_org_select on patrol_dept_admin_scopes
+  for select to authenticated using (
+  organization_id = (auth.jwt() ->> 'organization_id')::uuid
+  );
+revoke all on patrol_dept_admin_scopes from anon, authenticated;
+grant select on patrol_dept_admin_scopes to authenticated;
+grant select, insert, update, delete on patrol_dept_admin_scopes to service_role;
 
 -- ============================================================
 -- アプリ登録（v2.1.0 で permissions 簡略化: viewer / admin の 2 段階）
