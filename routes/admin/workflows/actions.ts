@@ -293,7 +293,7 @@ export async function updateWorkflowStepAction(
   // ステップの属するテンプレートが actor の組織か検証
   const { data: step } = await supabaseAdmin
     .from('patrol_workflow_steps')
-    .select('template_id, patrol_workflow_templates!template_id(organization_id)')
+    .select('template_id, step_order, patrol_workflow_templates!template_id(organization_id)')
     .eq('id', stepId)
     .single()
   const tpl = (step?.patrol_workflow_templates) as { organization_id: string } | { organization_id: string }[] | null
@@ -425,7 +425,7 @@ export async function deleteWorkflowStepAction(
   // ステップの属するテンプレートが actor の組織に属するか検証
   const { data: step } = await supabaseAdmin
     .from('patrol_workflow_steps')
-    .select('template_id, patrol_workflow_templates!template_id(organization_id)')
+    .select('template_id, step_order, patrol_workflow_templates!template_id(organization_id)')
     .eq('id', stepId)
     .single()
 
@@ -441,5 +441,30 @@ export async function deleteWorkflowStepAction(
     .eq('id', stepId)
 
   if (error) return { error: error.message }
+
+  // その番号の stage が空になったら、後ろの stage の番号を 1 つずつ詰める。
+  // 番号に穴があると、古い進行ロジックでは最終承認を飛ばして完了していた（v2.7.0 で
+  // 進行側も穴に強くしたが、表示の「ステージ n」をそろえるためにも詰めておく）
+  const templateId = step!.template_id as string
+  const deletedOrder = step!.step_order as number
+  const { data: rest } = await supabaseAdmin
+    .from('patrol_workflow_steps')
+    .select('id, step_order')
+    .eq('template_id', templateId)
+  const remaining = (rest as Array<{ id: string; step_order: number }> | null) ?? []
+  if (!remaining.some((r) => r.step_order === deletedOrder)) {
+    const later = remaining
+      .filter((r) => r.step_order > deletedOrder)
+      .sort((a, b) => a.step_order - b.step_order)
+    for (const r of later) {
+      const { error: shiftErr } = await supabaseAdmin
+        .from('patrol_workflow_steps')
+        .update({ step_order: r.step_order - 1 })
+        .eq('id', r.id)
+      if (shiftErr) return { error: shiftErr.message }
+    }
+  }
+
+  revalidatePath(`/org/${slug}/apps/patrol-navi/admin/workflows/${templateId}`)
   return {}
 }

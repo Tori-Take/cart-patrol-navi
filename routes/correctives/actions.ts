@@ -1,10 +1,11 @@
 'use server'
 
-import { getAdminSupabase } from '@/sdk'
+import { getAdminSupabase, getAppRole } from '@/sdk'
 const supabaseAdmin = getAdminSupabase()
 import { revalidatePath } from 'next/cache'
 import { requireActor as requireOrgAccess } from '@/sdk'
 import type { CorrectiveActionStatus } from '../_types'
+import { isPatrolAdmin } from '../_helpers/patrolRole'
 
 export type ActionResult = { error?: string }
 
@@ -79,10 +80,20 @@ export async function updateCorrectiveStatus(
     .single()
   if (!ca) return { error: '是正記録が見つかりません' }
   if (ca.organization_id !== actor.organizationId) return { error: 'アクセス権限がありません' }
-  // 担当者または管理者しか更新不可（dept-admin / org-admin は OK）
+  // 更新できるのは: 担当者本人・アプリの管理者（manifest の admin）・組織管理者・部署管理者
   const isAssignee = ca.assignee_id === actor.id
-  const isAdminish = actor.orgRole === 'org-admin' || actor.orgRole === 'dept-admin'
-  if (!isAssignee && !isAdminish) return { error: '更新権限がありません' }
+  const isOrgAdminish = actor.orgRole === 'org-admin' || actor.orgRole === 'dept-admin'
+  let canUpdate = isAssignee || isOrgAdminish
+  if (!canUpdate) {
+    const appRole = await getAppRole({
+      organizationId: actor.organizationId,
+      userId:         actor.id,
+      departmentId:   actor.departmentId,
+      appId:          'patrol-navi',
+    })
+    canUpdate = isPatrolAdmin(appRole)
+  }
+  if (!canUpdate) return { error: '更新権限がありません' }
 
   const patch: Record<string, unknown> = { status: next }
   if (next === 'completed') {

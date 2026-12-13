@@ -5,6 +5,18 @@
 v2.0.0 で cartridge 規約に整理し、以後はこの cartridge 内で完結する形で
 管理する。
 
+## v2.7.0 — 2026-12-14（独立リポジトリを正に）
+
+- 本番が使っていた本体内の写し（`AppHarbor/cartridges/patrol-navi/`）の `schema.sql` にだけ
+  あった `ON DELETE CASCADE` 3 か所（`patrol_check_sheets.patroller_id`・
+  `patrol_corrective_actions.assignee_id`・`created_by`）を取り込んだ
+- 本番には `supabase/migrations/20260530120000_fix_patrol_navi_user_delete_fk.sql` で
+  適用済み。表の形は変わらないので、新しい migration は作らない
+  （2026-12-14 に本番の表・列・外部キーの消え方を読んで、この schema.sql と一致を確認）
+- 取得型の検査に通すため: 是正アクションの更新日時トリガーを本体の `update_updated_at()` に
+  （専用の `set_corrective_updated_at()` をやめた。本番は古い関数のまま。動きは同じ）。
+  `apps` 表への INSERT を外した（行は本体の運営者画面が manifest から書く）
+
 ## v2.0.0 — 2026-05-04 (cartridge 化)
 
 - `db/schema.sql` を冪等な形に統合（IF NOT EXISTS / DROP IF EXISTS）

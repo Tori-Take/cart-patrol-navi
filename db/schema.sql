@@ -127,7 +127,7 @@ CREATE TABLE IF NOT EXISTS patrol_check_sheets (
   patrol_date           DATE        NOT NULL,
   site_name             TEXT        NOT NULL,
   crew_name             TEXT,
-  patroller_id          UUID        NOT NULL REFERENCES profiles(id),
+  patroller_id          UUID        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   status                TEXT        NOT NULL DEFAULT 'draft'
     CHECK (status IN ('draft','in_progress','completed','remanded')),
   current_step          INTEGER     NOT NULL DEFAULT 0,
@@ -224,14 +224,14 @@ CREATE TABLE IF NOT EXISTS patrol_corrective_actions (
   id                uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
   organization_id   uuid        NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
   sheet_item_id     uuid        NOT NULL REFERENCES patrol_sheet_items(id) ON DELETE CASCADE,
-  assignee_id       uuid        NOT NULL REFERENCES profiles(id),
+  assignee_id       uuid        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   due_date          date,
   status            text        NOT NULL DEFAULT 'open'
                                 CHECK (status IN ('open', 'in_progress', 'completed', 'cancelled')),
   comment           text,
   before_photo_urls text[]      NOT NULL DEFAULT '{}',
   after_photo_urls  text[]      NOT NULL DEFAULT '{}',
-  created_by        uuid        NOT NULL REFERENCES profiles(id),
+  created_by        uuid        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
   created_at        timestamptz NOT NULL DEFAULT now(),
   updated_at        timestamptz NOT NULL DEFAULT now(),
   completed_at      timestamptz,
@@ -244,17 +244,12 @@ CREATE INDEX IF NOT EXISTS idx_corrective_assignee_status
 CREATE INDEX IF NOT EXISTS idx_corrective_sheet_item
   ON patrol_corrective_actions(sheet_item_id);
 
-CREATE OR REPLACE FUNCTION set_corrective_updated_at()
-RETURNS trigger LANGUAGE plpgsql AS $$
-BEGIN
-  NEW.updated_at = now();
-  RETURN NEW;
-END;
-$$;
+-- v2.7.0: 専用の関数 set_corrective_updated_at()（頭に patrol_ が無い）をやめ、
+-- ほかの表と同じ本体の update_updated_at() を使う（中身は同じ「更新日時を今に」）
 DROP TRIGGER IF EXISTS trg_corrective_updated_at ON patrol_corrective_actions;
 CREATE TRIGGER trg_corrective_updated_at
   BEFORE UPDATE ON patrol_corrective_actions
-  FOR EACH ROW EXECUTE FUNCTION set_corrective_updated_at();
+  FOR EACH ROW EXECUTE FUNCTION update_updated_at();
 
 -- ─── ワークフローコメントスレッド（v2.3.0）───────────────────
 -- 仕様: docs/v2-spec.md §4.4
@@ -547,25 +542,7 @@ grant select on patrol_dept_admin_scopes to authenticated;
 grant select, insert, update, delete on patrol_dept_admin_scopes to service_role;
 
 -- ============================================================
--- アプリ登録（v2.1.0 で permissions 簡略化: viewer / admin の 2 段階）
--- viewer (default) : アプリへのアクセス。組織メンバー全員が既定で持つ
--- admin            : テンプレート管理・役割管理・組織内全シート操作
--- 「業務操作権限」は workflow_roles + bindings で動的解決（v2.2.0+）
+-- アプリ登録（apps 表の行）は v2.7.0 で schema.sql から外した。
+-- カートリッジは自分の表（patrol_*）だけを作る決まり。apps の行は本体の
+-- 運営者画面（インストール / 更新）が manifest.json から書く。
 -- ============================================================
-INSERT INTO apps (app_id, display_name, description, version, permissions, default_permission, status)
-VALUES (
-  'patrol-navi',
-  'PatrolNavi',
-  '安全パトロール管理アプリ。チェックリストと承認ワークフローをカスタマイズして現場の安全確認を効率化します。',
-  '2.4.0',
-  ARRAY['viewer', 'admin'],
-  'viewer',
-  'active'
-)
-ON CONFLICT (app_id) DO UPDATE SET
-  display_name       = EXCLUDED.display_name,
-  description        = EXCLUDED.description,
-  version            = EXCLUDED.version,
-  permissions        = EXCLUDED.permissions,
-  default_permission = EXCLUDED.default_permission,
-  status             = EXCLUDED.status;
