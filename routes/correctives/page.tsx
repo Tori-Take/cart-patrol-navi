@@ -183,7 +183,7 @@ export default async function CorrectivesPage({
                       )}
                     </CardContent>
                   )}
-                  {(isAssignee || actor.orgRole !== 'member') && (a.status === 'open' || a.status === 'in_progress') && (
+                  {(isAssignee || actor.orgRole !== 'member' || isPatrolAdmin(role)) && (a.status === 'open' || a.status === 'in_progress') && (
                     <CardContent className="border-t pt-3">
                       <CompleteButton slug={slug} actionId={a.id} status={a.status as CorrectiveActionStatus} />
                     </CardContent>

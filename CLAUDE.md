@@ -91,10 +91,15 @@ PatrolNavi の中核は「チェックシート × ワークフローステッ�
 
 - `patrol_workflow_templates` がテンプレ、`patrol_workflow_steps` が
   各ステップ定義（`step_type` = review / comment / approve）
-- シート提出時に `patrol_sheet_steps` がスナップショットされ、
-  `current_step` インデックスで「いま誰の番か」を表現
-- 差戻し（`remanded`）が来たら `current_step` を 0 に戻して
-  patroller の編集モードに復帰
+- シート作成時に `patrol_sheet_steps` がスナップショットされ、
+  `current_step`（いまの stage の `step_order`）で「いま誰の番か」を表現
+- 同じ `step_order` のステップは並列。次の stage は「いまより大きい番号のうち最小」
+  （番号に穴があっても最後まで通る）。進行は `routes/_helpers/workflowProgress.ts`
+- 差戻し（`remanded`）が来たらシートは patroller の編集モードに戻る。
+  理由はシートのコメント欄にも残す
+- 提出・再提出（`startWorkflow`）は**全ステップを pending に戻して最初の stage から**。
+  前回の承認コメントはコメント欄へ写してから消す
+- ひな形の stage を消して空になったら、後ろの番号を詰める
 
 UI を追加するときは「ステップ進行」と「差戻し」両方の遷移を必ず確認すること。
 

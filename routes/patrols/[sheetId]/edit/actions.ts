@@ -7,6 +7,7 @@ import { redirect }      from 'next/navigation'
 import { requireActor as requireOrgAccess } from '@/sdk'
 import type { PatrolItemResult } from '../../../_types'
 import { isPatrolAdmin } from '../../../_helpers/patrolRole'
+import { startWorkflow } from '../../../_helpers/workflowProgress'
 
 export type SaveResultsState = {
   error?:   string
@@ -122,20 +123,11 @@ export async function submitPatrolAction(
     return { error: 'このシートは提出できません' }
   }
 
-  // ステータスを in_progress に更新
-  const { error: updateError } = await supabaseAdmin
-    .from('patrol_check_sheets')
-    .update({ status: 'in_progress', current_step: 1 })
-    .eq('id', sheetId)
-
-  if (updateError) return { error: updateError.message }
-
-  // ステップ1を pending に設定（既にpendingのはずだが念のため）
-  await supabaseAdmin
-    .from('patrol_sheet_steps')
-    .update({ status: 'pending' })
-    .eq('sheet_id', sheetId)
-    .eq('step_order', 1)
+  // 全ステップを pending に戻し、最初の stage から始める（再提出も同じ）。
+  // 以前は step_order=1 だけを戻していたため、2 段目以降で差し戻すと
+  // 差し戻した段が remanded のまま残り、再提出後に誰も承認できなくなっていた
+  const started = await startWorkflow(sheetId, actor.organizationId)
+  if (started.error) return { error: started.error }
 
   revalidatePath(`/org/${slug}/apps/patrol-navi/patrols`)
   redirect(`/org/${slug}/apps/patrol-navi/patrols/${sheetId}`)

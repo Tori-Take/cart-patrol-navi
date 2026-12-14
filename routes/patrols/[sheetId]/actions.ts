@@ -5,6 +5,7 @@ const supabaseAdmin = getAdminSupabase()
 import { revalidatePath } from 'next/cache'
 import { redirect }       from 'next/navigation'
 import { requireActor as requireOrgAccess } from '@/sdk'
+import { advanceWorkflow } from '../../_helpers/workflowProgress'
 
 // ─── ステップ承認 ────────────────────────────────────────────────
 
@@ -56,96 +57,12 @@ export async function approveStepAction(
 
   if (stepError) return { error: stepError.message }
 
-  // v2.7.0: 並列対応 + final_approve + notify を考慮した進行ロジック
+  // 並列対応 + final_approve + notify を考慮した進行ロジック（_helpers/workflowProgress.ts）
   await advanceWorkflow(sheetId, step.step_order as number)
 
   revalidatePath(`/org/${slug}/apps/patrol-navi/patrols/${sheetId}`)
   revalidatePath(`/org/${slug}/apps/patrol-navi/patrols`)
   redirect(`/org/${slug}/apps/patrol-navi/patrols/${sheetId}`)
-}
-
-// ─── v2.7.0: ワークフロー進行ロジック ──────────────────────
-// 仕様書 §4.3 に従って:
-//   1. 現 stage の notify ステップを auto-approved にする
-//   2. 必須 step (review/comment/final_approve) が全て approved なら次の stage へ
-//   3. final_approve が 1 つでも approved ならシート全体完了
-//   4. 次 stage が notify だけなら自動進行（再帰）
-type StepType = 'review' | 'comment' | 'notify' | 'final_approve'
-const REQUIRED_TYPES: StepType[] = ['review', 'comment', 'final_approve']
-
-async function advanceWorkflow(sheetId: string, stageOrder: number): Promise<void> {
-  // 現 stage の全ステップ取得
-  const { data: stageStepsRaw } = await supabaseAdmin
-    .from('patrol_sheet_steps')
-    .select('id, step_type, status')
-    .eq('sheet_id', sheetId)
-    .eq('step_order', stageOrder)
-  type SS = { id: string; step_type: string | null; status: string }
-  const stageSteps = (stageStepsRaw as SS[] | null) ?? []
-
-  // notify ステップを auto-approved に（並列で待たないため）
-  const pendingNotify = stageSteps.filter((s) => s.step_type === 'notify' && s.status === 'pending')
-  if (pendingNotify.length > 0) {
-    await supabaseAdmin
-      .from('patrol_sheet_steps')
-      .update({ status: 'approved', acted_at: new Date().toISOString() })
-      .in('id', pendingNotify.map((s) => s.id))
-  }
-
-  // 状態を最新化
-  const refreshed = stageSteps.map((s) =>
-    pendingNotify.some((n) => n.id === s.id) ? { ...s, status: 'approved' } : s
-  )
-
-  // final_approve が 1 つでも approved → シート完了
-  const finalApproved = refreshed.some(
-    (s) => s.step_type === 'final_approve' && s.status === 'approved',
-  )
-  if (finalApproved) {
-    await supabaseAdmin
-      .from('patrol_check_sheets')
-      .update({ status: 'completed', current_step: stageOrder })
-      .eq('id', sheetId)
-    return
-  }
-
-  // 必須 step がまだ pending → 待ち
-  const stillPending = refreshed.some(
-    (s) => s.status === 'pending' && REQUIRED_TYPES.includes(s.step_type as StepType),
-  )
-  if (stillPending) return
-
-  // 次の stage へ
-  const nextStage = stageOrder + 1
-  const { data: nextStepsRaw } = await supabaseAdmin
-    .from('patrol_sheet_steps')
-    .select('id, step_type, status')
-    .eq('sheet_id', sheetId)
-    .eq('step_order', nextStage)
-  const nextSteps = (nextStepsRaw as SS[] | null) ?? []
-
-  if (nextSteps.length === 0) {
-    // 後続 stage なし → 全工程終了
-    await supabaseAdmin
-      .from('patrol_check_sheets')
-      .update({ status: 'completed', current_step: stageOrder })
-      .eq('id', sheetId)
-    return
-  }
-
-  // current_step を進める
-  await supabaseAdmin
-    .from('patrol_check_sheets')
-    .update({ current_step: nextStage })
-    .eq('id', sheetId)
-
-  // 次 stage が notify だけ ⇒ 連鎖進行（再帰）
-  const hasRequired = nextSteps.some((s) =>
-    REQUIRED_TYPES.includes(s.step_type as StepType),
-  )
-  if (!hasRequired) {
-    await advanceWorkflow(sheetId, nextStage)
-  }
 }
 
 // ─── ステップ引き戻し（承認済みステップを pending に戻す） ──────
@@ -302,6 +219,21 @@ export async function remandSheetAction(
     .eq('id', sheetId)
 
   if (sheetError) return { error: sheetError.message }
+
+  // 差戻しの理由はシートのコメント欄にも残す。
+  // 再提出で全ステップを pending に戻す（段のコメントは消える）ため、履歴はこちらで見る
+  await supabaseAdmin
+    .from('patrol_sheet_comments')
+    .insert({
+      organization_id:      actor.organizationId,
+      sheet_id:             sheetId,
+      author_user_id:       actor.id,
+      author_name_snapshot: actor.actorName,
+      body:                 `【差戻し（${step.step_name as string}）】${comment?.trim() || '理由の記入なし'}`,
+      mentioned_user_ids:   [],
+      mentioned_user_names: [],
+      requires_response:    false,
+    })
 
   revalidatePath(`/org/${slug}/apps/patrol-navi/patrols/${sheetId}`)
   revalidatePath(`/org/${slug}/apps/patrol-navi/patrols`)
