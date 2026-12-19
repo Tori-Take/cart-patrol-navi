@@ -3,6 +3,7 @@
 import { useState, useTransition, useRef } from 'react'
 import { Camera, Loader2, X, ImageIcon } from 'lucide-react'
 import { uploadSheetPhotoAction, deleteSheetPhotoAction } from './photoActions'
+import { sendPhotos } from '../../../_helpers/photoResize'
 import { cn } from '../../../_ui/cn'
 
 type Props = {
@@ -33,18 +34,18 @@ export function SheetPhotoField({
     e.target.value = ''
     setError(null)
     startTransition(async () => {
-      for (const file of files) {
-        const fd = new FormData()
-        fd.append('photo', file)
-        const res = await uploadSheetPhotoAction(slug, sheetId, fd)
-        if (res.error) { setError(res.error); break }
-        if (res.photoUrls) {
-          setPaths(res.photoUrls)
-          const blob = URL.createObjectURL(file)
+      const message = await sendPhotos(
+        files,
+        fd => uploadSheetPhotoAction(slug, sheetId, fd),
+        (res, sent) => {
+          if (!res.photoUrls) return
+          const blob = URL.createObjectURL(sent)
           const newPath = res.photoUrls[res.photoUrls.length - 1]
+          setPaths(res.photoUrls)
           setUrls(u => ({ ...u, [newPath]: blob }))
-        }
-      }
+        },
+      )
+      if (message) setError(message)
     })
   }
 
