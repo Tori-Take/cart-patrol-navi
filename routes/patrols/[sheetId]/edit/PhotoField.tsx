@@ -3,6 +3,7 @@
 import { useState, useTransition, useRef } from 'react'
 import { Camera, Loader2, X, ImageIcon, FolderOpen } from 'lucide-react'
 import { uploadPatrolPhotoAction, deletePatrolPhotoAction } from './photoActions'
+import { sendPhotos } from '../../../_helpers/photoResize'
 import { cn } from '../../../_ui/cn'
 
 type Props = {
@@ -36,22 +37,23 @@ export function PhotoField({
 
     setError(null)
     startTransition(async () => {
-      for (const file of files) {
-        const fd = new FormData()
-        fd.append('photo', file)
-        const res = await uploadPatrolPhotoAction(slug, sheetId, itemId, fd)
-        if (res.error) { setError(res.error); break }
-        if (res.photoUrls) {
-          setPaths(res.photoUrls)
+      // 続けて送った分を積み上げる（urls は選んだ時点の値のままなので、毎回広げると前の1枚が消える）
+      let nextUrls = urls
+      const message = await sendPhotos(
+        files,
+        fd => uploadPatrolPhotoAction(slug, sheetId, itemId, fd),
+        (res, sent) => {
+          if (!res.photoUrls) return
           // 新しい path の signed URL をローカルで仮置き（次回ロードで正しくなる）
           // 即座に表示するために BlobURL を使う
-          const blob = URL.createObjectURL(file)
           const newPath = res.photoUrls[res.photoUrls.length - 1]
-          const nextUrls = { ...urls, [newPath]: blob }
+          nextUrls = { ...nextUrls, [newPath]: URL.createObjectURL(sent) }
+          setPaths(res.photoUrls)
           setUrls(nextUrls)
           onChange?.(res.photoUrls, nextUrls)
-        }
-      }
+        },
+      )
+      if (message) setError(message)
     })
   }
 
