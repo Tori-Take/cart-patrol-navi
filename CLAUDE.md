@@ -103,11 +103,19 @@ PatrolNavi の中核は「チェックシート × ワークフローステッ�
 
 UI を追加するときは「ステップ進行」と「差戻し」両方の遷移を必ず確認すること。
 
+## 写真を送るとき（重要）
+
+- 写真を送る画面は必ず `routes/_helpers/photoResize.ts` の `sendPhotos` を通す。公開先（Vercel）は
+  1 回の送信を約 4.5MB までしか受け付けず、超えると Server Action に届く前に断られるため
+- Server Action の失敗を受け止めずに投げると、画面ごとエラー画面に切り替わり入力が消える
+- 位置情報・撮影日時は縮めるときに消える。使いたくなったら、縮める前に読み取って別に送る
+
 ## チェックリスト（PR 前に）
 
 - [ ] `npm run cartridge:sync` がエラーなく通る
 - [ ] `npx tsc --noEmit` が通る
 - [ ] `npm test` が通る
+- [ ] 本体のフォルダで `npx tsx --test cartridges/_installed/patrol-navi/tests/photoResize.test.ts` が通る
 - [ ] `npm run lint` が 0 errors
 - [ ] schema.sql を変えた場合: manifest.version を bump し、
       `cart_patrol_navi_v{version}.sql` を生成 → `npm run db:migrate`
