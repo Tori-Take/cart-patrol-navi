@@ -68,7 +68,7 @@ export default async function PatrolAdminPage({
     <PatrolLayout isAdmin={true}>
       <div className="p-4 sm:p-8">
         <h1 className="mb-1 text-xl font-bold sm:text-2xl">管理メニュー</h1>
-        <p className="mb-8 text-sm text-muted-foreground">PatrolNavi のマスタデータを管理します</p>
+        <p className="mb-8 text-sm text-muted-foreground">Patrol-Navi のマスタデータを管理します</p>
 
         <div className="grid gap-4 sm:grid-cols-2">
           {menus.map(m => (
