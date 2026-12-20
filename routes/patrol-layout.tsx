@@ -124,7 +124,7 @@ export function PatrolLayout({ children, isAdmin = false }: Props) {
           )}
         </button>
 
-        <span className="text-base font-semibold text-primary sm:mr-4 sm:text-lg">PatrolNavi</span>
+        <span className="text-base font-semibold text-primary sm:mr-4 sm:text-lg">Patrol-Navi</span>
 
         {/* デスクトップ: 横並びナビ */}
         <div className="hidden items-center gap-1 sm:flex">
