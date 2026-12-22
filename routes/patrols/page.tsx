@@ -5,15 +5,17 @@ import { buttonVariants }   from '../_ui/button'
 import { cn }               from '../_ui/cn'
 import { ClipboardList, AlertCircle } from 'lucide-react'
 import {
-  SHEET_STATUS_LABEL,
+  sheetStatusLabel,
   SHEET_STATUS_COLOR,
   type PatrolCheckSheet,
   type PatrolSheetStatus,
 } from '../_types'
 import { isPatrolAdmin } from '../_helpers/patrolRole'
 import { PatrolFilters } from './PatrolFilters'
+import { StarButton } from '../_ui/StarButton'
+import { loadMyStars, starsFirst } from '../_helpers/bookmarks'
 
-type Tab = 'mine' | 'action' | 'all'
+type Tab = 'mine' | 'action' | 'star' | 'all'
 
 export default async function PatrolsPage({
   params,
@@ -32,7 +34,7 @@ export default async function PatrolsPage({
 }) {
   const { slug } = await params
   const sp = await searchParams
-  const tab = (sp.tab === 'action' ? 'action' : sp.tab === 'all' ? 'all' : 'mine') as Tab
+  const tab = (sp.tab === 'action' ? 'action' : sp.tab === 'all' ? 'all' : sp.tab === 'star' ? 'star' : 'mine') as Tab
 
   const ctx = await requireApp(slug, 'patrol-navi')
   const { actor, role } = ctx
@@ -69,7 +71,7 @@ export default async function PatrolsPage({
     const { data: mySteps } = await supabaseAdmin
       .from('patrol_sheet_steps')
       .select('sheet_id, step_order')
-      .eq('assignee_id', user.id)
+      .or(`assignee_id.eq.${user.id},candidate_ids.cs.{${user.id}}`)
       .eq('status', 'pending')
       .in('sheet_id', allSheets.map(s => s.id))
     const stepMap = new Map<string, number>()
@@ -93,18 +95,25 @@ export default async function PatrolsPage({
     allSheets = allSheets.filter(s => ngSheetIds!.has(s.id))
   }
 
+  // ☆（自分の）。☆を付けた記録は上にまとめる
+  const myStars = await loadMyStars(user.id, 'sheet')
+  allSheets = starsFirst(allSheets, myStars)
+
   // タブ別フィルタ
   const filteredSheets =
     tab === 'mine'
       ? allSheets.filter(s => s.patroller_id === user.id)
       : tab === 'action'
       ? allSheets.filter(s => myActionSheetIds.has(s.id))
+      : tab === 'star'
+      ? allSheets.filter(s => myStars.has(s.id))
       : allSheets
 
   // タブ件数はフィルタ後のシート数を基準にする
   const tabs: { key: Tab; label: string; count: number }[] = [
     { key: 'mine',   label: '自分のパトロール', count: allSheets.filter(s => s.patroller_id === user.id).length },
     { key: 'action', label: '要承認',           count: allSheets.filter(s => myActionSheetIds.has(s.id)).length },
+    { key: 'star',   label: '☆',                count: allSheets.filter(s => myStars.has(s.id)).length },
     { key: 'all',    label: 'すべて',           count: allSheets.length },
   ]
 
@@ -224,7 +233,10 @@ export default async function PatrolsPage({
                     return (
                       <tr key={sheet.id} className="transition-colors hover:bg-muted/30">
                         <td className="px-4 py-3 font-medium">
-                          {sheet.patrol_date?.slice(0, 10)}
+                          <div className="flex items-center gap-1">
+                            <StarButton slug={slug} targetType="sheet" targetId={sheet.id} initial={myStars.has(sheet.id)} className="-ml-2 h-7 w-7" />
+                            {sheet.patrol_date?.slice(0, 10)}
+                          </div>
                         </td>
                         <td className="px-4 py-3">{sheet.site_name}</td>
                         <td className="px-4 py-3 text-muted-foreground">
@@ -245,7 +257,7 @@ export default async function PatrolsPage({
                               'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium',
                               SHEET_STATUS_COLOR[sheet.status as PatrolSheetStatus]
                             )}>
-                              {SHEET_STATUS_LABEL[sheet.status as PatrolSheetStatus]}
+                              {sheetStatusLabel(sheet.status, sheet.flow_kind)}
                             </span>
                           </div>
                         </td>
@@ -280,7 +292,7 @@ export default async function PatrolsPage({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-xs text-muted-foreground">{sheet.patrol_date?.slice(0, 10)}</p>
+                        <p className="text-xs text-muted-foreground">{myStars.has(sheet.id) && <span className="mr-1 text-amber-500">★</span>}{sheet.patrol_date?.slice(0, 10)}</p>
                         <p className="truncate font-medium">{sheet.site_name}</p>
                         <p className="text-xs text-muted-foreground">
                           {sheet.crew_name ?? '—'}
@@ -298,7 +310,7 @@ export default async function PatrolsPage({
                           'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
                           SHEET_STATUS_COLOR[sheet.status as PatrolSheetStatus]
                         )}>
-                          {SHEET_STATUS_LABEL[sheet.status as PatrolSheetStatus]}
+                          {sheetStatusLabel(sheet.status, sheet.flow_kind)}
                         </span>
                       </div>
                     </div>

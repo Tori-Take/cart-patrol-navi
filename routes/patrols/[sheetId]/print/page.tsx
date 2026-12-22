@@ -5,7 +5,7 @@ const supabaseAdmin = getAdminSupabase()
 import { requireActor as requireOrgAccess } from '@/sdk'
 import { AutoPrint } from './AutoPrint'
 import {
-  SHEET_STATUS_LABEL,
+  sheetStatusLabel,
   RESULT_LABEL,
   type PatrolCheckSheet,
   type PatrolSheetItem,
@@ -81,7 +81,10 @@ export default async function PatrolPrintPage({
   const items = (itemsRes.data ?? []) as PatrolSheetItem[]
   const steps = (stepsRes.data ?? []) as PatrolSheetStep[]
 
-  const assigneeIds = steps.map(s => s.assignee_id).filter((x): x is string => x !== null)
+  // v3.0.0: 押した人・代わりに押された人・候補の人もまとめて名前を引く
+  const assigneeIds = Array.from(new Set(steps.flatMap(s => [
+    s.assignee_id, s.acted_by ?? null, s.proxy_for ?? null, ...(s.candidate_ids ?? []),
+  ]).filter((x): x is string => !!x)))
   const profileMap = new Map<string, string>()
   if (assigneeIds.length > 0) {
     const { data: profs } = await supabaseAdmin.from('profiles').select('id, display_name').in('id', assigneeIds)
@@ -147,7 +150,7 @@ export default async function PatrolPrintPage({
           <div className="flex items-baseline justify-between">
             <h1 className="text-2xl font-bold tracking-wide">安全パトロール記録</h1>
             <span className="text-xs">
-              ステータス: {SHEET_STATUS_LABEL[typedSheet.status as PatrolSheetStatus]}
+              ステータス: {sheetStatusLabel(typedSheet.status, typedSheet.flow_kind)}
             </span>
           </div>
         </div>
@@ -204,7 +207,7 @@ export default async function PatrolPrintPage({
                 <td className="border border-black px-2 py-1">{step.step_order}</td>
                 <td className="border border-black px-2 py-1">{step.step_name}</td>
                 <td className="border border-black px-2 py-1">
-                  {step.assignee_id ? profileMap.get(step.assignee_id) ?? '—' : '—'}
+                  {printAssignee(step, profileMap)}
                 </td>
                 <td className="border border-black px-2 py-1">
                   {step.status === 'approved' ? '承認' : step.status === 'remanded' ? '差戻し' : '保留'}
@@ -336,4 +339,15 @@ export default async function PatrolPrintPage({
       </div>
     </div>
   )
+}
+
+/** 印刷の担当欄：押した人（代わりなら「Xさん（Yさんの代わり）」）／まだなら候補の人 */
+function printAssignee(step: PatrolSheetStep, names: Map<string, string>): string {
+  const who = step.acted_by ?? (step.status !== 'pending' ? step.assignee_id : null)
+  if (who) {
+    const n = names.get(who) ?? '—'
+    return step.proxy_for ? `${n}（${names.get(step.proxy_for) ?? '—'}さんの代わり）` : n
+  }
+  const cands = (step.candidate_ids && step.candidate_ids.length > 0) ? step.candidate_ids : (step.assignee_id ? [step.assignee_id] : [])
+  return cands.length > 0 ? cands.map((id) => names.get(id) ?? '—').join('／') : '—'
 }

@@ -117,6 +117,8 @@ UI を追加するときは「ステップ進行」と「差戻し」両方の�
 - [ ] `npm test` が通る
 - [ ] 本体のフォルダで `npx tsx --test cartridges/_installed/patrol-navi/tests/photoResize.test.ts` が通る
 - [ ] `npm run lint` が 0 errors
+- [ ] 承認の流れを触ったら、手元の開発DB（Docker）で結合テストを通す:
+      `npx tsx --env-file=.env.local --require ./cartridges/_installed/patrol-navi/tests/stub-server-only.cjs --test cartridges/_installed/patrol-navi/tests/workflow.integration.test.ts`
 - [ ] schema.sql を変えた場合: manifest.version を bump し、
       `cart_patrol_navi_v{version}.sql` を生成 → `npm run db:migrate`
 - [ ] viewer / patroller / admin の 3 ロールすべてで挙動を確認

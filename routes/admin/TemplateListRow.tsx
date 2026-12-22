@@ -14,6 +14,7 @@ import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 import { Copy, Trash2, ChevronRight, Download } from 'lucide-react'
 import { Button } from '../_ui/button'
+import { StarButton } from '../_ui/StarButton'
 import { cn } from '../_ui/cn'
 import {
   copyChecklistTemplateAction,
@@ -38,12 +39,13 @@ type Props = {
   description: string | null
   badge?:      string
   isActive:    boolean
+  starred?:    boolean   // v3.0.0: ☆（人ごと）。undefined なら☆を出さない
 }
 
 export function TemplateListRow({
   kind, templateId, slug,
   href, copyHrefBase,
-  icon, name, description, badge, isActive,
+  icon, name, description, badge, isActive, starred,
 }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -118,6 +120,9 @@ export function TemplateListRow({
         pending && 'opacity-60 pointer-events-none',
       )}
     >
+      {starred !== undefined && (
+        <StarButton slug={slug} targetType={kind} targetId={templateId} initial={starred} />
+      )}
       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
         {icon}
       </div>

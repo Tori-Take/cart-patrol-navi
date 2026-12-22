@@ -5,6 +5,17 @@
 v2.0.0 で cartridge 規約に整理し、以後はこの cartridge 内で完結する形で
 管理する。
 
+## v3.0.0 — 2026-12-22（承認の流れを自由に組める仕組み・docs/plan-workflow-builder.md）
+
+- 足すだけ（消す表・列は無い）。本番は `supabase/migrations/20261222120000_cart_patrol_navi_v3_0_0.sql`（この版の差分だけ）で適用する
+- `patrol_workflow_templates`: `flow_kind`（承認／回付）・`department_id`（使う部署・空＝会社全体）・`include_child_depts`・`is_draft`
+- `patrol_workflow_steps`: `assignee_kind`（役／人／部署の長／提出者本人）・`role_id`・`user_id`・`department_id`・`dept_scope`・`approval_mode`（誰か1人／全員）・`remand_to`（提出者へ／1つ前へ）。`step_type` に `view`（回付の「見る」）
+- `patrol_sheet_steps`: `candidate_ids`（押せる人の控え）・`acted_by`（押した人）・`proxy_for`（上の部署の長が代わりに押したときの「誰の代わり」）・`remand_to`。`step_type` に `view`
+- `patrol_check_sheets`: `flow_kind`（「回付済み」の表示用）
+- 新しい表 `patrol_bookmarks`（☆・人ごと。読めるのは自分の☆だけ）
+- 既存のステップの `role_id` は役の名前（`assignee_role_label`）から埋める。`__patroller_self__` は `assignee_kind='patroller'` に
+- 動きの変化: 役のステップは「先頭1人に固定」→「その役の誰か1人」。担当0人のステップがあると提出できない（前は誰でも承認できた）。押せるのは「進行中・いまのステップ・候補の人（または上の部署の長）」だけ
+
 ## v2.7.2 — 2026-12-21（DB の変更なし）
 
 - 画面に出る名前を「PatrolNavi」から「Patrol-Navi」に（manifest の name・画面上の帯・管理画面の説明）。アプリの id `patrol-navi`・URL・表の名前はそのまま

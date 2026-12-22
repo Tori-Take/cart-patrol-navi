@@ -29,11 +29,12 @@ export function PatrolLayout({ children, isAdmin = false }: Props) {
     const load = async () => {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) return
-      // 自分が assignee の pending ステップ＋シートが in_progress＋current_step 一致
+      // 自分が候補の pending ステップ＋シートが in_progress＋current_step 一致
       const { data } = await supabase
         .from('patrol_sheet_steps')
         .select('sheet_id, step_order, patrol_check_sheets!inner(status, current_step)')
-        .eq('assignee_id', user.id)
+        // v3.0.0: 押せる人の候補（candidate_ids）に自分が入っているもの
+        .or(`assignee_id.eq.${user.id},candidate_ids.cs.{${user.id}}`)
         .eq('status', 'pending')
       if (!cancelled && data) {
         const count = data.filter(row => {

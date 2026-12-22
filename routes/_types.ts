@@ -50,13 +50,19 @@ export type PatrolWorkflowTemplate = {
   description:     string | null
   is_active:       boolean
   sort_order:      number
+  // v3.0.0
+  flow_kind?:           'approval' | 'circulation'
+  department_id?:       string | null
+  include_child_depts?: boolean
+  is_draft?:            boolean
   created_at:      string
   updated_at:      string
   deleted_at:      string | null
 }
 
 // v2.2.0: 4 種別
-export type PatrolWorkflowStepType = 'review' | 'comment' | 'notify' | 'final_approve'
+// v3.0.0: 回付の「見る」(view)
+export type PatrolWorkflowStepType = 'review' | 'comment' | 'notify' | 'final_approve' | 'view'
 
 export type PatrolWorkflowStep = {
   id:                  string
@@ -66,6 +72,14 @@ export type PatrolWorkflowStep = {
   step_type:           PatrolWorkflowStepType
   assignee_role_label: string | null  // v2.2.0
   assignee_user_name:  string | null  // v2.2.0
+  // v3.0.0
+  assignee_kind?:      'role' | 'user' | 'dept_head' | 'patroller'
+  role_id?:            string | null
+  user_id?:            string | null
+  department_id?:      string | null
+  dept_scope?:         'org' | 'same' | 'same_or_above'
+  approval_mode?:      'any' | 'all'
+  remand_to?:          'patroller' | 'previous'
   created_at:          string
   updated_at:          string
 }
@@ -75,6 +89,7 @@ export const STEP_TYPE_LABEL: Record<PatrolWorkflowStepType, string> = {
   comment:       'コメント',
   notify:        '閲覧記録',
   final_approve: '最終承認',
+  view:          '見る（回付）',
 }
 
 export const STEP_TYPE_DESC: Record<PatrolWorkflowStepType, string> = {
@@ -82,6 +97,7 @@ export const STEP_TYPE_DESC: Record<PatrolWorkflowStepType, string> = {
   comment:       'コメント必須で次へ進める。被パトロール者の応答ステップ向け',
   notify:        '担当者が閲覧したかどうかだけ記録。フロー進行をブロックしない',
   final_approve: '承認 = シート完了。並列内に 1 つあれば全体完了',
+  view:          '回付の流れ。「見ました」を押すと次の人へ回る（差し戻し無し）',
 }
 
 export type PatrolSheetStatus = 'draft' | 'in_progress' | 'completed' | 'remanded'
@@ -100,6 +116,7 @@ export type PatrolCheckSheet = {
   patroller_id:          string
   status:                PatrolSheetStatus
   current_step:          number
+  flow_kind?:            'approval' | 'circulation'   // v3.0.0
   feedback:              string | null
   created_at:            string
   updated_at:            string
@@ -137,6 +154,11 @@ export type PatrolSheetStep = {
   status:      PatrolStepStatus
   comment:     string | null
   acted_at:    string | null
+  // v3.0.0
+  candidate_ids?: string[] | null
+  acted_by?:      string | null
+  proxy_for?:     string | null
+  remand_to?:     'patroller' | 'previous'
   created_at:  string
   updated_at:  string
 }
@@ -195,6 +217,15 @@ export const SHEET_STATUS_LABEL: Record<PatrolSheetStatus, string> = {
   in_progress: '承認中',
   completed:   '完了',
   remanded:    '差戻し',
+}
+
+/** 回付の流れなら「回付中／回付済み」と出す（v3.0.0） */
+export function sheetStatusLabel(status: string, flowKind?: string | null): string {
+  if (flowKind === 'circulation') {
+    if (status === 'in_progress') return '回付中'
+    if (status === 'completed') return '回付済み'
+  }
+  return SHEET_STATUS_LABEL[status as PatrolSheetStatus] ?? status
 }
 
 export const SHEET_STATUS_COLOR: Record<PatrolSheetStatus, string> = {
