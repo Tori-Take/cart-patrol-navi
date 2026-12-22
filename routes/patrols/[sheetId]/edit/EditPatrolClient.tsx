@@ -67,6 +67,8 @@ export function EditPatrolClient({
     assignee_id:                   string | null
     assignee_user_name_snapshot:   string | null
     assignee_role_label_snapshot:  string | null
+    candidate_ids:                 string[] | null   // v3.0.0
+    acted_by:                      string | null     // v3.0.0
   }
   const [workflowStepsList, setWorkflowStepsList] = useState<WorkflowStep[]>([])
   const [stepAssigneeNames, setStepAssigneeNames] = useState<Record<string, string>>({})
@@ -92,7 +94,7 @@ export function EditPatrolClient({
       // ワークフローステップ全件を取得（進捗表示 + 操作判定用）
       supabase
         .from('patrol_sheet_steps')
-        .select('id, step_order, step_name, step_type, status, assignee_id, assignee_user_name_snapshot, assignee_role_label_snapshot')
+        .select('id, step_order, step_name, step_type, status, assignee_id, assignee_user_name_snapshot, assignee_role_label_snapshot, candidate_ids, acted_by')
         .eq('sheet_id', sheetId)
         .order('step_order'),
     ]).then(async ([sheetRes, itemsRes, stepsRes]) => {
@@ -100,7 +102,7 @@ export function EditPatrolClient({
       setWorkflowStepsList(allSteps)
       setAnyStepActed(allSteps.some(s => s.status !== 'pending'))
       // 担当者名を取得
-      const assigneeIds = Array.from(new Set(allSteps.map(s => s.assignee_id).filter((id): id is string => !!id)))
+      const assigneeIds = Array.from(new Set(allSteps.flatMap(s => [s.assignee_id, s.acted_by, ...(s.candidate_ids ?? [])]).filter((id): id is string => !!id)))
       if (assigneeIds.length > 0) {
         const { data: profs } = await supabase
           .from('profiles')
@@ -377,10 +379,13 @@ export function EditPatrolClient({
                 const isRemanded = step.status === 'remanded'
                 const isCurrent  = !isApproved && !isRemanded && sheet.current_step === step.step_order
                 const isFuture   = !isApproved && !isRemanded && !isCurrent
+                // v3.0.0: 押した人／押せる人の候補（「Aさん（またはBさん）」）
+                const cands = (step.candidate_ids ?? []).length > 0 ? step.candidate_ids! : step.assignee_id ? [step.assignee_id] : []
                 const assigneeName =
-                  step.assignee_user_name_snapshot === '__patroller_self__' ? 'パトロール実施者本人' :
-                  step.assignee_id ? stepAssigneeNames[step.assignee_id] ?? '—' :
-                  step.assignee_user_name_snapshot ?? '担当者未設定'
+                  step.acted_by ? stepAssigneeNames[step.acted_by] ?? '—' :
+                  cands.length === 1 ? stepAssigneeNames[cands[0]] ?? '—' :
+                  cands.length > 1 ? `${stepAssigneeNames[cands[0]] ?? '—'}（または${cands.slice(1).map(c => stepAssigneeNames[c] ?? '—').join('・')}）` :
+                  '担当がいません'
                 return (
                   <div key={step.id} className="flex items-center gap-2">
                     {i > 0 && <span className="text-sm text-muted-foreground">›</span>}

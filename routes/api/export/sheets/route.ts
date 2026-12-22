@@ -17,7 +17,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import * as XLSX from 'xlsx'
 import { getAdminSupabase, requireActor as requireOrgAccess } from '@/sdk'
 import {
-  SHEET_STATUS_LABEL,
+  sheetStatusLabel,
   RESULT_LABEL,
   CORRECTIVE_STATUS_LABEL,
   type PatrolSheetStatus,
@@ -57,6 +57,7 @@ export async function GET(
     site_name: string
     crew_name: string | null
     status: string
+    flow_kind?: string | null
     current_step: number
     feedback: string | null
     feedback_photo_urls: string[] | null
@@ -233,7 +234,7 @@ export async function GET(
       '現場名':         s.site_name,
       'クルー名':       s.crew_name ?? '',
       'パトロール者':   nameMap.get(s.patroller_id) ?? s.patroller_id,
-      'ステータス':     SHEET_STATUS_LABEL[s.status as PatrolSheetStatus] ?? s.status,
+      'ステータス':     sheetStatusLabel(s.status, s.flow_kind),
       'チェックリスト': clNameMap.get(s.checklist_template_id) ?? '',
       'テンプレVer':    s.template_version ?? '',
       'ワークフロー':   wfNameMap.get(s.workflow_template_id) ?? '',

@@ -10,7 +10,7 @@ import { buttonVariants } from '../../_ui/button'
 import { cn }            from '../../_ui/cn'
 import { ArrowLeft, CheckCircle2, XCircle, Pencil, Printer, RotateCcw, X } from 'lucide-react'
 import {
-  SHEET_STATUS_LABEL,
+  sheetStatusLabel,
   SHEET_STATUS_COLOR,
   RESULT_LABEL,
   RESULT_COLOR,
@@ -31,6 +31,10 @@ import { withdrawSubmissionAction, withdrawStepAction } from './actions'
 import { AssignCorrective } from './AssignCorrective'
 import { CommentsPanel, type CommentRow, type OrgUser } from './CommentsPanel'
 import { StepCommentForm } from './StepCommentForm'
+import { loadOrgRules } from '../../_helpers/stepAssignee'
+import { canActOnStep, candidatesOf } from '../../_helpers/assigneeRules'
+import { StarButton } from '../../_ui/StarButton'
+import { loadMyStars } from '../../_helpers/bookmarks'
 
 export default async function PatrolDetailPage({
   params,
@@ -153,21 +157,38 @@ export default async function PatrolDetailPage({
 
   const steps = (stepsData ?? []) as PatrolSheetStep[]
 
-  // 担当者プロフィール取得
-  const assigneeIds = steps
-    .map(s => s.assignee_id)
-    .filter((id): id is string => id !== null)
-
-  const profileMap = new Map<string, string>()
+  // v3.0.0: 押せる人の候補・押した人・誰の代わりか
+  const [orgRules, myStars] = await Promise.all([
+    loadOrgRules(orgId),
+    loadMyStars(user.id, 'sheet'),
+  ])
+  const profileMap = new Map<string, string>(orgRules.profiles.map((p) => [p.id, p.display_name]))
+  const assigneeIds = Array.from(new Set(steps.flatMap(s => [
+    ...candidatesOf(s), s.acted_by, s.proxy_for,
+  ]).filter((id): id is string => !!id && !profileMap.has(id))))
   if (assigneeIds.length > 0) {
     const { data: profiles } = await supabaseAdmin
       .from('profiles')
       .select('id, display_name')
+      .eq('organization_id', orgId)
       .in('id', assigneeIds)
     for (const p of profiles ?? []) {
       profileMap.set(p.id, p.display_name)
     }
   }
+  const nameOf = (id: string | null | undefined) => (id ? profileMap.get(id) ?? '—' : '—')
+  /** ステップの担当の表示: 押した人（代わりなら「Xさん（Yさんの代わり）」）／候補（「Aさん（またはBさん）」） */
+  const stepPeople = (s: PatrolSheetStep): string => {
+    if (s.status !== 'pending' && (s.acted_by || s.assignee_id)) {
+      const who = nameOf(s.acted_by ?? s.assignee_id)
+      return s.proxy_for ? `${who}（${nameOf(s.proxy_for)}さんの代わり）` : who
+    }
+    const c = candidatesOf(s)
+    if (c.length === 0) return '担当がいません'
+    if (c.length === 1) return nameOf(c[0])
+    return `${nameOf(c[0])}（または${c.slice(1).map(nameOf).join('・')}）`
+  }
+  const myManagedDept = orgRules.profiles.find((p) => p.id === user.id)?.managed_department_id ?? null
 
   // パトロール者名
   const { data: patrollerProfile } = await supabaseAdmin
@@ -179,16 +200,15 @@ export default async function PatrolDetailPage({
   const typedSheet = sheet as PatrolCheckSheet
   const base = `/org/${slug}/apps/patrol-navi/patrols`
 
-  // 現 stage で「自分が assignee で pending」のステップを探す（並列対応）
-  const currentStageSteps = steps.filter(s => s.step_order === typedSheet.current_step && s.status === 'pending')
-  const currentStepData = currentStageSteps.find(s =>
-    s.assignee_id === user.id || s.assignee_id === null
-  ) ?? currentStageSteps[0]
-  const canApprove = (
-    typedSheet.status === 'in_progress' &&
-    currentStepData !== undefined &&
-    (currentStepData.assignee_id === null || currentStepData.assignee_id === user.id)
-  )
+  // v3.0.0: いまのステップで自分が押せるもの（候補に入っている行を先に・無ければ上の部署の長として代われる行）
+  const actable = steps
+    .map(s => ({ s, check: canActOnStep(user.id, myManagedDept, typedSheet, s, orgRules) }))
+    .filter((x): x is { s: PatrolSheetStep; check: { ok: true; proxyFor: string | null } } => x.check.ok)
+    .sort((a, b) => Number(a.check.proxyFor !== null) - Number(b.check.proxyFor !== null))
+  const currentStepData = actable[0]?.s
+  const currentProxyFor = actable[0]?.check.proxyFor ?? null
+  const canApprove = currentStepData !== undefined
+  const isCirculation = (typedSheet.flow_kind ?? 'approval') === 'circulation'
 
   // 引き戻し可能: 提出者本人 + in_progress + どのステップも未操作
   const anyStepActed = steps.some(s => s.status !== 'pending')
@@ -212,7 +232,7 @@ export default async function PatrolDetailPage({
     for (const step of steps) {
       if (
         step.status === 'approved' &&
-        (step.assignee_id === user.id || step.assignee_id === null) &&
+        (step.acted_by ?? step.assignee_id) === user.id &&
         !steps.some(s => s.step_order > step.step_order && s.status !== 'pending')
       ) {
         withdrawableStepIds.add(step.id)
@@ -245,8 +265,9 @@ export default async function PatrolDetailPage({
               'inline-flex items-center rounded-full px-3 py-1 text-sm font-medium',
               SHEET_STATUS_COLOR[typedSheet.status as PatrolSheetStatus]
             )}>
-              {SHEET_STATUS_LABEL[typedSheet.status as PatrolSheetStatus]}
+              {sheetStatusLabel(typedSheet.status, isCirculation ? 'circulation' : 'approval')}
             </span>
+            <StarButton slug={slug} targetType="sheet" targetId={sheetId} initial={myStars.has(sheetId)} />
             {(typedSheet.status === 'draft' || typedSheet.status === 'remanded') && (
               <Link
                 href={`${base}/${sheetId}/edit`}
@@ -339,7 +360,7 @@ export default async function PatrolDetailPage({
         {/* ワークフロー進捗 */}
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">ワークフロー進捗</CardTitle>
+            <CardTitle className="text-base">{isCirculation ? '回付の進み具合' : '承認の進み具合'}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex items-center gap-2 flex-wrap">
@@ -366,14 +387,14 @@ export default async function PatrolDetailPage({
                       <div>
                         <p className={cn('font-medium text-xs', isFuture && 'text-muted-foreground')}>
                           {step.step_name}
-                          {step.step_type && step.step_type !== 'review' && (
+                          {step.step_type && step.step_type !== 'review' && step.step_type !== 'view' && (
                             <span className="ml-1 inline-flex items-center rounded bg-muted px-1 py-0 text-[9px] font-normal text-muted-foreground">
-                              {step.step_type === 'comment' ? 'コメント' : '最終承認'}
+                              {step.step_type === 'comment' ? 'コメント' : step.step_type === 'notify' ? 'お知らせ' : '最終承認'}
                             </span>
                           )}
                         </p>
-                        <p className="text-[10px] text-muted-foreground">
-                          {step.assignee_id ? profileMap.get(step.assignee_id) ?? '—' : '担当者未設定'}
+                        <p className={cn('text-[10px]', candidatesOf(step).length === 0 && step.status === 'pending' ? 'font-medium text-destructive' : 'text-muted-foreground')}>
+                          {stepPeople(step)}
                         </p>
                       </div>
                     </div>
@@ -396,7 +417,7 @@ export default async function PatrolDetailPage({
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-xs text-muted-foreground">
                           <span className="font-medium text-foreground">
-                            {step.assignee_id ? profileMap.get(step.assignee_id) ?? '—' : '—'}
+                            {stepPeople(step)}
                           </span>
                           （{step.step_name}）
                           {step.acted_at && (
@@ -434,6 +455,8 @@ export default async function PatrolDetailPage({
                   stepName={currentStepData.step_name}
                   stepType={(currentStepData.step_type ?? 'review') as PatrolWorkflowStepType}
                   initialComment={currentStepData.comment ?? ''}
+                  isCirculation={isCirculation}
+                  proxyForName={currentProxyFor ? nameOf(currentProxyFor) : null}
                 />
               </div>
             )}
@@ -443,7 +466,7 @@ export default async function PatrolDetailPage({
               .filter(s =>
                 s.status === 'approved' &&
                 !s.comment &&
-                (s.assignee_id === user.id || s.assignee_id === null)
+                (s.acted_by ?? s.assignee_id) === user.id
               )
               .map(step => (
                 <StepCommentForm

@@ -49,10 +49,10 @@ export default async function PatrolAdminPage({
     {
       href:        `${base}/admin/workflows`,
       icon:        GitBranch,
-      title:       'ワークフロー管理',
-      description: '承認フローのテンプレートを作成・管理します',
+      title:       '承認の流れ',
+      description: '承認・回付の流れを、組織表から組み立てて管理します',
       count:       wfRes.count ?? 0,
-      unit:        'テンプレート',
+      unit:        '件',
     },
     {
       href:        `${base}/admin/roles`,

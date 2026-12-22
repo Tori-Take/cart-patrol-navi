@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS patrol_workflow_steps (
   step_order            INTEGER     NOT NULL,
   step_name             TEXT        NOT NULL,
   step_type             TEXT        NOT NULL DEFAULT 'review'
-                                    CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve')),
+                                    CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve', 'view')),
   assignee_role_label   TEXT,                    -- 例: "現場責任者"（テキスト）
   assignee_user_name    TEXT,                    -- 既定担当者の表示名（任意）
   created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -112,7 +112,7 @@ ALTER TABLE patrol_workflow_steps
   DROP CONSTRAINT IF EXISTS patrol_workflow_steps_step_type_check;
 ALTER TABLE patrol_workflow_steps
   ADD CONSTRAINT patrol_workflow_steps_step_type_check
-  CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve'));
+  CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve', 'view'));
 DROP TRIGGER IF EXISTS set_updated_at ON patrol_workflow_steps;
 CREATE TRIGGER set_updated_at BEFORE UPDATE ON patrol_workflow_steps
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
@@ -188,7 +188,7 @@ CREATE TABLE IF NOT EXISTS patrol_sheet_steps (
   step_order                      INTEGER     NOT NULL,
   step_name                       TEXT        NOT NULL,
   step_type                       TEXT        NOT NULL DEFAULT 'review'
-                                              CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve')),
+                                              CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve', 'view')),
   assignee_id                     UUID        REFERENCES profiles(id) ON DELETE SET NULL,
   assignee_role_label_snapshot    TEXT,
   assignee_user_name_snapshot     TEXT,
@@ -211,7 +211,7 @@ ALTER TABLE patrol_sheet_steps
   DROP CONSTRAINT IF EXISTS patrol_sheet_steps_step_type_check;
 ALTER TABLE patrol_sheet_steps
   ADD CONSTRAINT patrol_sheet_steps_step_type_check
-  CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve'));
+  CHECK (step_type IN ('review', 'comment', 'notify', 'final_approve', 'view'));
 DROP TRIGGER IF EXISTS set_updated_at ON patrol_sheet_steps;
 CREATE TRIGGER set_updated_at BEFORE UPDATE ON patrol_sheet_steps
   FOR EACH ROW EXECUTE FUNCTION update_updated_at();
@@ -540,6 +540,101 @@ create policy patrol_dept_admin_scopes_org_select on patrol_dept_admin_scopes
 revoke all on patrol_dept_admin_scopes from anon, authenticated;
 grant select on patrol_dept_admin_scopes to authenticated;
 grant select, insert, update, delete on patrol_dept_admin_scopes to service_role;
+
+-- ============================================================
+-- v3.0.0（2026-12-22）承認の流れを自由に組める仕組み（docs/plan-workflow-builder.md）
+--   足すだけ（消す表・列は無い）。既存の行は既定値＝承認・会社全体・役・誰か1人・提出者へ
+-- ============================================================
+
+-- 流れ：種類（承認／回付）・使う部署・下書き
+ALTER TABLE patrol_workflow_templates
+  ADD COLUMN IF NOT EXISTS flow_kind           TEXT    NOT NULL DEFAULT 'approval',
+  ADD COLUMN IF NOT EXISTS department_id       UUID    REFERENCES departments(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS include_child_depts BOOLEAN NOT NULL DEFAULT true,
+  ADD COLUMN IF NOT EXISTS is_draft            BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE patrol_workflow_templates DROP CONSTRAINT IF EXISTS patrol_workflow_templates_flow_kind_check;
+ALTER TABLE patrol_workflow_templates
+  ADD CONSTRAINT patrol_workflow_templates_flow_kind_check
+  CHECK (flow_kind IN ('approval', 'circulation'));
+
+-- ステップ：担当の決め方
+--   assignee_kind: role（役）/ user（人を直接）/ dept_head（部署の長）/ patroller（提出者本人）
+--   department_id: dept_head のとき、空＝提出者の部署の長・値あり＝その部署の長
+--   dept_scope:    role のとき、どこの人から選ぶか（org 会社全体 / same 提出者と同じ部署 / same_or_above 同じか上の部署）
+--   approval_mode: any 誰か1人 / all 全員
+--   remand_to:     patroller 提出者へ / previous 1つ前のステップへ
+ALTER TABLE patrol_workflow_steps
+  ADD COLUMN IF NOT EXISTS assignee_kind TEXT NOT NULL DEFAULT 'role',
+  ADD COLUMN IF NOT EXISTS role_id       UUID REFERENCES patrol_workflow_roles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS user_id       UUID REFERENCES profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS department_id UUID REFERENCES departments(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS dept_scope    TEXT NOT NULL DEFAULT 'org',
+  ADD COLUMN IF NOT EXISTS approval_mode TEXT NOT NULL DEFAULT 'any',
+  ADD COLUMN IF NOT EXISTS remand_to     TEXT NOT NULL DEFAULT 'patroller';
+ALTER TABLE patrol_workflow_steps DROP CONSTRAINT IF EXISTS patrol_workflow_steps_assignee_kind_check;
+ALTER TABLE patrol_workflow_steps
+  ADD CONSTRAINT patrol_workflow_steps_assignee_kind_check
+  CHECK (assignee_kind IN ('role', 'user', 'dept_head', 'patroller'));
+ALTER TABLE patrol_workflow_steps DROP CONSTRAINT IF EXISTS patrol_workflow_steps_dept_scope_check;
+ALTER TABLE patrol_workflow_steps
+  ADD CONSTRAINT patrol_workflow_steps_dept_scope_check
+  CHECK (dept_scope IN ('org', 'same', 'same_or_above'));
+ALTER TABLE patrol_workflow_steps DROP CONSTRAINT IF EXISTS patrol_workflow_steps_approval_mode_check;
+ALTER TABLE patrol_workflow_steps
+  ADD CONSTRAINT patrol_workflow_steps_approval_mode_check
+  CHECK (approval_mode IN ('any', 'all'));
+ALTER TABLE patrol_workflow_steps DROP CONSTRAINT IF EXISTS patrol_workflow_steps_remand_to_check;
+ALTER TABLE patrol_workflow_steps
+  ADD CONSTRAINT patrol_workflow_steps_remand_to_check
+  CHECK (remand_to IN ('patroller', 'previous'));
+
+-- 既存のステップ：役の名前（文字）から役の番号を埋める・「提出者本人」の印を種類へ
+UPDATE patrol_workflow_steps s
+   SET role_id = r.id
+  FROM patrol_workflow_templates t, patrol_workflow_roles r
+ WHERE s.template_id = t.id
+   AND r.organization_id = t.organization_id
+   AND r.deleted_at IS NULL
+   AND r.label = s.assignee_role_label
+   AND s.role_id IS NULL;
+UPDATE patrol_workflow_steps
+   SET assignee_kind = 'patroller'
+ WHERE assignee_user_name = '__patroller_self__'
+   AND assignee_kind = 'role';
+
+-- 記録のステップ：押せる人の控え・押した人・誰の代わりか・差し戻し先
+ALTER TABLE patrol_sheet_steps
+  ADD COLUMN IF NOT EXISTS candidate_ids UUID[] NOT NULL DEFAULT '{}',
+  ADD COLUMN IF NOT EXISTS acted_by      UUID REFERENCES profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS proxy_for     UUID REFERENCES profiles(id) ON DELETE SET NULL,
+  ADD COLUMN IF NOT EXISTS remand_to     TEXT NOT NULL DEFAULT 'patroller';
+
+-- 記録：流れの種類の控え（「回付済み」の表示用）
+ALTER TABLE patrol_check_sheets
+  ADD COLUMN IF NOT EXISTS flow_kind TEXT NOT NULL DEFAULT 'approval';
+
+-- ☆（人ごと）
+CREATE TABLE IF NOT EXISTS patrol_bookmarks (
+  id              UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  organization_id UUID        NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  user_id         UUID        NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+  target_type     TEXT        NOT NULL CHECK (target_type IN ('workflow', 'sheet', 'checklist')),
+  target_id       UUID        NOT NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (user_id, target_type, target_id)
+);
+CREATE INDEX IF NOT EXISTS idx_patrol_bookmarks_user ON patrol_bookmarks(user_id, target_type);
+
+alter table patrol_bookmarks enable row level security;
+drop policy if exists patrol_bookmarks_own_select on patrol_bookmarks;
+create policy patrol_bookmarks_own_select on patrol_bookmarks
+  for select to authenticated using (
+  organization_id in (select organization_id from profiles where id = auth.uid())
+  and user_id = auth.uid()
+  );
+revoke all on patrol_bookmarks from anon, authenticated;
+grant select on patrol_bookmarks to authenticated;
+grant select, insert, update, delete on patrol_bookmarks to service_role;
 
 -- ============================================================
 -- アプリ登録（apps 表の行）は v2.7.0 で schema.sql から外した。

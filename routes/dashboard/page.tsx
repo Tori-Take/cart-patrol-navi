@@ -138,9 +138,10 @@ export default async function DashboardPage({
     .from('patrol_sheet_steps')
     .select('id, sheet_id, step_order, step_name, status, resolved_assignee_id, assignee_id')
     .eq('status', 'pending')
+    // v3.0.0: 押せる人の候補（candidate_ids）に自分が入っているもの
+    .or(`assignee_id.eq.${actor.id},resolved_assignee_id.eq.${actor.id},candidate_ids.cs.{${actor.id}}`)
   type StepRow = { id: string; sheet_id: string; step_order: number; step_name: string; status: string; resolved_assignee_id: string | null; assignee_id: string | null }
-  const pendingSteps = (pendingStepsRaw ?? []) as StepRow[]
-  const myPendingSteps = pendingSteps.filter((s) => s.resolved_assignee_id === actor.id || s.assignee_id === actor.id)
+  const myPendingSteps = (pendingStepsRaw ?? []) as StepRow[]
   // 該当 sheet のメタ情報を取得
   let myActiveSheets: Array<{ sheet_id: string; site_name: string; patrol_date: string; current_step: number; step_name: string; created_at: string }> = []
   if (myPendingSteps.length > 0) {

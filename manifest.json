@@ -2,9 +2,9 @@
   "$schema": "https://appharbor.app/cartridge-schema-v1.json",
   "spec_version": "1",
   "id": "patrol-navi",
-  "version": "2.7.2",
+  "version": "3.0.0",
   "name": "Patrol-Navi",
-  "description": "安全パトロール管理アプリ。チェックリストと承認ワークフローをカスタマイズして現場の安全確認を効率化します。",
+  "description": "安全パトロール管理アプリ。チェックリストと、組織表から組み立てる承認・回付の流れで、現場の安全確認を効率化します。",
   "icon": "🛡️",
   "category": "業務",
   "author": {
@@ -78,7 +78,8 @@
     "patrol_workflow_roles",
     "patrol_workflow_role_bindings",
     "patrol_dept_admin_scopes",
-    "patrol_sheet_comments"
+    "patrol_sheet_comments",
+    "patrol_bookmarks"
   ],
   "depends": [],
   "emits": [],

@@ -1,8 +1,13 @@
 import { requireApp, getAdminSupabase } from '@/sdk'
 import { PatrolLayout } from '../../patrol-layout'
 import { canViewPatrols, isPatrolAdmin } from '../../_helpers/patrolRole'
-import { NewPatrolClient } from './NewPatrolClient'
+import { NewPatrolClient, type FlowOption, type ChecklistOption } from './NewPatrolClient'
+import { loadOrgRules, RULE_STEP_COLUMNS } from '../../_helpers/stepAssignee'
+import { loadMyStars } from '../../_helpers/bookmarks'
+import type { RuleStep } from '../../_helpers/assigneeRules'
 
+// v3.0.0: 流れはパトロール者の部署で自動で選ぶ。候補が2つ以上のときだけ選べる（☆が先頭）。
+//   どの人に回るかは画面で計算して見せる（パトロール者を代理で変えても計算し直す）
 export default async function NewPatrolPage({
   params,
 }: {
@@ -11,73 +16,67 @@ export default async function NewPatrolPage({
   const { slug } = await params
 
   const ctx = await requireApp(slug, 'patrol-navi', canViewPatrols)
-
-  // ピッカー用に部署 + 現ユーザーの所属部署を取得
+  const orgId = ctx.actor.organizationId
   const supabaseAdmin = getAdminSupabase()
-  const [deptsRes, meRes, rolesRes, bindingsRes, profilesRes] = await Promise.all([
-    supabaseAdmin
-      .from('departments')
-      .select('id, name, parent_id')
-      .eq('organization_id', ctx.actor.organizationId)
-      .is('deleted_at', null)
-      .order('display_order'),
-    supabaseAdmin
-      .from('profiles')
-      .select('department_id')
-      .eq('id', ctx.actor.id)
-      .single(),
-    supabaseAdmin
-      .from('patrol_workflow_roles')
-      .select('id, key, label')
-      .eq('organization_id', ctx.actor.organizationId)
-      .is('deleted_at', null),
-    supabaseAdmin
-      .from('patrol_workflow_role_bindings')
-      .select('role_id, user_id')
-      .eq('organization_id', ctx.actor.organizationId),
-    supabaseAdmin
-      .from('profiles')
-      .select('id, display_name, department_id, org_role')
-      .eq('organization_id', ctx.actor.organizationId)
-      .eq('status', 'active'),
-  ])
-  const departments = (deptsRes.data ?? []) as Array<{ id: string; name: string; parent_id: string | null }>
-  const currentUserDeptId = (meRes.data as { department_id: string | null } | null)?.department_id ?? null
 
-  // 役割ラベル → 既定担当者の display_name[] のマップを構築
-  const roles = (rolesRes.data ?? []) as Array<{ id: string; key: string; label: string }>
-  const bindings = (bindingsRes.data ?? []) as Array<{ role_id: string; user_id: string }>
-  const deptNameMap = new Map(departments.map(d => [d.id, d.name]))
-  const ORG_ROLE_LABEL: Record<string, string> = {
-    'org-admin':  '組織管理者',
-    'dept-admin': '部署管理者',
-    'member':     '',
+  const [org, checklistsRes, flowsRes, flowStars, checklistStars] = await Promise.all([
+    loadOrgRules(orgId),
+    supabaseAdmin
+      .from('patrol_checklist_templates')
+      .select('id, name, description, sort_order')
+      .eq('organization_id', orgId)
+      .eq('is_active', true)
+      .is('deleted_at', null)
+      .order('sort_order'),
+    supabaseAdmin
+      .from('patrol_workflow_templates')
+      .select('id, name, description, sort_order, is_active, is_draft, flow_kind, department_id, include_child_depts')
+      .eq('organization_id', orgId)
+      .eq('is_active', true)
+      .eq('is_draft', false)
+      .is('deleted_at', null)
+      .order('sort_order'),
+    loadMyStars(ctx.actor.id, 'workflow'),
+    loadMyStars(ctx.actor.id, 'checklist'),
+  ])
+
+  type FlowRow = Omit<FlowOption, 'steps' | 'starred'>
+  const flowRows = (flowsRes.data ?? []) as FlowRow[]
+  const stepsByFlow = new Map<string, RuleStep[]>()
+  if (flowRows.length > 0) {
+    const { data: stepRows } = await supabaseAdmin
+      .from('patrol_workflow_steps')
+      .select(`template_id, ${RULE_STEP_COLUMNS}`)
+      .in('template_id', flowRows.map((f) => f.id))
+      .order('step_order')
+    for (const r of (stepRows as Array<RuleStep & { template_id: string; assignee_user_name: string | null }> | null) ?? []) {
+      const arr = stepsByFlow.get(r.template_id) ?? []
+      arr.push({
+        ...r,
+        assignee_kind: r.assignee_user_name === '__patroller_self__' ? 'patroller' : (r.assignee_kind ?? 'role'),
+      })
+      stepsByFlow.set(r.template_id, arr)
+    }
   }
-  const profilesMap = new Map<string, string>()
-  for (const p of (profilesRes.data ?? []) as Array<{ id: string; display_name: string; department_id: string | null; org_role: string | null }>) {
-    // display_name の末尾にあるロール表記「（...）」を除去し、所属部署名 or 役職を付与
-    const baseName = p.display_name.replace(/[（(][^（()]*[)）]\s*$/, '').trim()
-    const deptName = p.department_id ? deptNameMap.get(p.department_id) : null
-    const roleLabel = p.org_role ? ORG_ROLE_LABEL[p.org_role] : ''
-    const suffix = deptName || roleLabel || ''
-    profilesMap.set(p.id, suffix ? `${baseName}（${suffix}）` : baseName)
-  }
-  const roleMembersByLabel: Record<string, Array<{ id: string; display_name: string }>> = {}
-  for (const role of roles) {
-    const memberIds = bindings.filter(b => b.role_id === role.id).map(b => b.user_id)
-    roleMembersByLabel[role.label] = memberIds
-      .map(id => ({ id, display_name: profilesMap.get(id) ?? '' }))
-      .filter(m => m.display_name)
-  }
+  const flows: FlowOption[] = flowRows.map((f) => ({
+    ...f,
+    steps:   stepsByFlow.get(f.id) ?? [],
+    starred: flowStars.has(f.id),
+  }))
+  const checklists: ChecklistOption[] = ((checklistsRes.data ?? []) as Array<Omit<ChecklistOption, 'starred'>>)
+    .map((c) => ({ ...c, starred: checklistStars.has(c.id) }))
+
+  const me = org.profiles.find((p) => p.id === ctx.actor.id)
 
   return (
     <PatrolLayout isAdmin={isPatrolAdmin(ctx.role)}>
       <NewPatrolClient
         slug={slug}
-        departments={departments}
-        currentUserDeptId={currentUserDeptId}
+        org={org}
+        flows={flows}
+        checklists={checklists}
+        currentUserDeptId={me?.department_id ?? null}
         currentUserId={ctx.actor.id}
-        roleMembersByLabel={roleMembersByLabel}
       />
     </PatrolLayout>
   )

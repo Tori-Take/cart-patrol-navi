@@ -15,6 +15,8 @@ interface ApprovalActionsProps {
   stepName: string
   stepType: PatrolWorkflowStepType
   initialComment?: string
+  isCirculation?: boolean          // v3.0.0: 回付の流れ（「見ました」だけ）
+  proxyForName?:  string | null    // v3.0.0: 上の部署の長として代わりに押すとき、誰の代わりか
 }
 
 export function ApprovalActions({
@@ -24,6 +26,8 @@ export function ApprovalActions({
   stepName,
   stepType,
   initialComment = '',
+  isCirculation = false,
+  proxyForName = null,
 }: ApprovalActionsProps) {
   const [comment,     setComment]     = useState(initialComment)
   const [error,       setError]       = useState<string | null>(null)
@@ -32,8 +36,9 @@ export function ApprovalActions({
   const isComment = stepType === 'comment'
   const isFinal   = stepType === 'final_approve' || (stepType as string) === 'approve'  // v1 互換
   const isNotify  = stepType === 'notify'
+  const isView    = isCirculation || stepType === 'view'
 
-  const canRemand = !isComment && !isNotify
+  const canRemand = !isComment && !isNotify && !isView
 
   const handleApprove = () => {
     if (isComment && !comment.trim()) {
@@ -73,17 +78,20 @@ export function ApprovalActions({
   }
 
   // ステップ種別ごとのラベル
-  const primaryLabel  = isComment ? 'コメントを投稿'
+  const primaryLabel  = isView    ? '見ました'
+                      : isComment ? 'コメントを投稿'
                       : isFinal   ? '最終承認する（シート完了）'
                       : isNotify  ? '閲覧しました'
                                   : '承認する'
-  const PrimaryIcon   = isComment ? MessageSquare
+  const PrimaryIcon   = isView    ? Eye
+                      : isComment ? MessageSquare
                       : isFinal   ? ShieldCheck
                       : isNotify  ? Eye
                                   : CheckCircle2
   const commentRequired = isComment
 
-  const typeBadgeText = isComment ? 'コメント'
+  const typeBadgeText = isView    ? '回付'
+                      : isComment ? 'コメント'
                       : isFinal   ? '最終承認'
                       : isNotify  ? '閲覧記録'
                                   : '承認'
@@ -96,6 +104,11 @@ export function ApprovalActions({
           {typeBadgeText}
         </span>
       </p>
+      {proxyForName && (
+        <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+          上の部署の長として、<span className="font-medium">{proxyForName}さんの代わり</span>に押します。記録に「代わり」と残ります。
+        </p>
+      )}
 
       {error && (
         <div className="flex items-center gap-2 rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive">
@@ -118,7 +131,7 @@ export function ApprovalActions({
             id="approvalComment"
             value={comment}
             onChange={e => setComment(e.target.value)}
-            placeholder={isComment ? 'コメント・所感・指示を入力...' : '承認時のコメント（任意）、差戻し時は理由を入力...'}
+            placeholder={isView ? '気になる点があれば書いてください（任意）。書いても止まらず次へ回ります' : isComment ? 'コメント・所感・指示を入力...' : '承認時のコメント（任意）、差戻し時は理由を入力...'}
             rows={3}
             disabled={isPending}
           />
@@ -160,7 +173,9 @@ export function ApprovalActions({
 
       {!isNotify && (
         <p className="text-xs text-muted-foreground">
-          {isComment
+          {isView
+            ? '💡 「見ました」を押すと次の人へ回ります。回付は差し戻しのない流れです。'
+            : isComment
             ? '💡 コメントを入力して投稿すると、ワークフローが自動で次へ進みます。'
             : `💡 「意見を求める」でスレッドに移動して @mention で質問できます。差戻しにはコメント（理由）が必須です。`
           }

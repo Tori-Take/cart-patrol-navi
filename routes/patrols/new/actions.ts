@@ -4,6 +4,8 @@ import { getAdminSupabase } from '@/sdk'
 const supabaseAdmin = getAdminSupabase()
 import { redirect }      from 'next/navigation'
 import { requireActor as requireOrgAccess } from '@/sdk'
+import { rebuildSheetSteps, loadOrgRules, patrollerDept } from '../../_helpers/stepAssignee'
+import { flowsForDept } from '../../_helpers/assigneeRules'
 
 export type CreatePatrolSheetState = {
   error?: string
@@ -33,13 +35,27 @@ export async function createPatrolSheetAction(
   // テンプレートが actor の組織に属するか検証
   const [{ data: cTpl }, { data: wTpl }] = await Promise.all([
     supabaseAdmin.from('patrol_checklist_templates').select('organization_id, version').eq('id', checklistTemplateId).single(),
-    supabaseAdmin.from('patrol_workflow_templates') .select('organization_id').eq('id', workflowTemplateId) .single(),
+    supabaseAdmin.from('patrol_workflow_templates') .select('organization_id, is_active, is_draft, department_id, include_child_depts, sort_order').eq('id', workflowTemplateId) .single(),
   ])
   if (!cTpl || cTpl.organization_id !== actor.organizationId
    || !wTpl || wTpl.organization_id !== actor.organizationId) {
     return { error: '指定されたテンプレートを使用する権限がありません' }
   }
   const checklistVersion = (cTpl.version as number | null) ?? 1
+
+  // 提出者（パトロール者）は同じ会社の人。流れはその人の部署で使えるものだけ
+  const [org, pDept] = await Promise.all([loadOrgRules(actor.organizationId), patrollerDept(patrollerId)])
+  if (!org.profiles.some((p) => p.id === patrollerId)) {
+    return { error: 'パトロール者が見つかりません' }
+  }
+  const usable = flowsForDept(
+    [{ id: workflowTemplateId, ...(wTpl as { is_active: boolean; is_draft: boolean; department_id: string | null; include_child_depts: boolean; sort_order: number }) }],
+    pDept,
+    org.depts,
+  )
+  if (usable.length === 0) {
+    return { error: 'この承認の流れは、パトロール者の部署では使えません' }
+  }
 
   // ─── パトロールシートを作成 ─────────────────────────────────
   const { data: sheet, error: sheetError } = await supabaseAdmin
@@ -105,133 +121,15 @@ export async function createPatrolSheetAction(
     }
   }
 
-  // ─── ワークフローステップを一括コピー ──────────────────────
-  const { data: wfSteps, error: stepsError } = await supabaseAdmin
-    .from('patrol_workflow_steps')
-    .select('*')
-    .eq('template_id', workflowTemplateId)
-    .order('step_order')
-
-  if (stepsError) {
-    return { error: stepsError.message }
+  // ─── ワークフローステップ（v3.0.0: 担当は提出者の部署で決める。提出のときに決め直す） ──
+  // 「現場責任者」の役のステップだけ、提出者が選んだ1人に絞れる（v2.x からの機能）
+  const narrowTo: Record<number, string> = {}
+  for (const [k, v] of formData.entries()) {
+    const m = /^assignee_(\d+)$/.exec(k)
+    if (m && typeof v === 'string' && v) narrowTo[Number(m[1])] = v
   }
-
-  if (wfSteps && wfSteps.length > 0) {
-    // v2.2.0: 既定担当者名 (assignee_user_name) を display_name 一致で user_id に解決
-    // 解決失敗 (退職等) の場合は resolved_assignee_id = NULL（snapshot のテキストは残る）
-    // 特殊 sentinel '__patroller_self__' はシート提出者本人（actor.id）に解決
-    const PATROLLER_SELF = '__patroller_self__'
-    const allUserNames = Array.from(new Set(
-      wfSteps
-        .map((s) => (s as { assignee_user_name?: string | null }).assignee_user_name)
-        .filter((n): n is string => !!n && n.length > 0 && n !== PATROLLER_SELF),
-    ))
-    const nameToId = new Map<string, string>()
-    if (allUserNames.length > 0) {
-      const { data: profileRows } = await supabaseAdmin
-        .from('profiles')
-        .select('id, display_name')
-        .eq('organization_id', actor.organizationId)
-        .in('display_name', allUserNames)
-      for (const p of (profileRows as Array<{ id: string; display_name: string }> | null) ?? []) {
-        if (!nameToId.has(p.display_name)) nameToId.set(p.display_name, p.id)
-      }
-    }
-
-    // 役割ラベル → 既定担当者の user_id[] のマップを構築
-    // パトロール者ロール（is_system かつ key='patroller'）は __patroller_self__ と同等扱い
-    const allRoleLabels = Array.from(new Set(
-      wfSteps
-        .map((s) => (s as { assignee_role_label?: string | null }).assignee_role_label)
-        .filter((n): n is string => !!n && n.length > 0),
-    ))
-    const roleLabelToUserIds = new Map<string, string[]>()
-    const patrollerRoleLabels = new Set<string>()
-    if (allRoleLabels.length > 0) {
-      const { data: roleRows } = await supabaseAdmin
-        .from('patrol_workflow_roles')
-        .select('id, key, label, is_system')
-        .eq('organization_id', actor.organizationId)
-        .is('deleted_at', null)
-        .in('label', allRoleLabels)
-      const roleIdToLabel = new Map<string, string>()
-      for (const r of (roleRows as Array<{ id: string; key: string; label: string; is_system: boolean }> | null) ?? []) {
-        roleIdToLabel.set(r.id, r.label)
-        if (r.is_system && r.key === 'patroller') patrollerRoleLabels.add(r.label)
-      }
-      const roleIds = Array.from(roleIdToLabel.keys())
-      if (roleIds.length > 0) {
-        const { data: bindings } = await supabaseAdmin
-          .from('patrol_workflow_role_bindings')
-          .select('role_id, user_id')
-          .in('role_id', roleIds)
-        for (const b of (bindings as Array<{ role_id: string; user_id: string }> | null) ?? []) {
-          const label = roleIdToLabel.get(b.role_id)
-          if (!label) continue
-          const arr = roleLabelToUserIds.get(label) ?? []
-          arr.push(b.user_id)
-          roleLabelToUserIds.set(label, arr)
-        }
-      }
-    }
-
-    const sheetSteps = wfSteps.map(step => {
-      const wf = step as {
-        step_order: number
-        step_name: string
-        step_type: string | null
-        assignee_role_label: string | null
-        assignee_user_name: string | null
-      }
-      // フォーム override（同 step_order の最初のステップだけ override 可、簡易版）
-      const formOverride = (formData.get(`assignee_${wf.step_order}`) as string) || null
-
-      // 解決順:
-      //   1. form override（パトロール者がシート提出時に明示指定）
-      //   2. assignee_user_name が '__patroller_self__' → 提出者本人 (patrollerId)
-      //   3. テンプレ固定の user_name (display_name 一致)
-      //   4. 役割「パトロール者」(is_system) → 提出者本人
-      //   5. 役割の既定担当者 (role_bindings の先頭)
-      let resolvedId: string | null = null
-      let snapshotName = wf.assignee_user_name  // 表示用（sentinel もそのまま保存）
-      if (formOverride) {
-        resolvedId = formOverride
-      } else if (wf.assignee_user_name === PATROLLER_SELF) {
-        resolvedId = patrollerId
-        snapshotName = 'パトロール実施者本人'  // 表示は分かりやすく書き換え
-      } else if (wf.assignee_user_name) {
-        resolvedId = nameToId.get(wf.assignee_user_name) ?? null
-      } else if (wf.assignee_role_label && patrollerRoleLabels.has(wf.assignee_role_label)) {
-        resolvedId = patrollerId
-        snapshotName = 'パトロール実施者本人'
-      } else if (wf.assignee_role_label) {
-        const ids = roleLabelToUserIds.get(wf.assignee_role_label) ?? []
-        resolvedId = ids[0] ?? null
-      }
-
-      return {
-        sheet_id:                       sheetId,
-        step_order:                     wf.step_order,
-        step_name:                      wf.step_name,
-        step_type:                      (wf.step_type as 'review'|'comment'|'notify'|'final_approve' | null) ?? 'review',
-        assignee_id:                    resolvedId,
-        assignee_role_label_snapshot:   wf.assignee_role_label,
-        assignee_user_name_snapshot:    snapshotName,
-        resolved_assignee_id:           resolvedId,
-        status:                         'pending' as const,
-        comment:                        null,
-        acted_at:                       null,
-      }
-    })
-
-    const { error: insertStepsError } = await supabaseAdmin
-      .from('patrol_sheet_steps')
-      .insert(sheetSteps)
-
-    if (insertStepsError) {
-      return { error: insertStepsError.message }
-    }
-  }
+  const built = await rebuildSheetSteps(sheetId, actor.organizationId, workflowTemplateId, patrollerId, narrowTo)
+  if (built.error) return { error: built.error }
 
   redirect(`/org/${slug}/apps/patrol-navi/patrols/${sheetId}/edit`)
 }
