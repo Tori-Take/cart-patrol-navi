@@ -2,7 +2,7 @@
   "$schema": "https://appharbor.app/cartridge-schema-v1.json",
   "spec_version": "1",
   "id": "patrol-navi",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "name": "Patrol-Navi",
   "description": "安全パトロール管理アプリ。チェックリストと、組織表から組み立てる承認・回付の流れで、現場の安全確認を効率化します。",
   "icon": "🛡️",

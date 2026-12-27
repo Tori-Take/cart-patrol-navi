@@ -5,6 +5,12 @@
 v2.0.0 で cartridge 規約に整理し、以後はこの cartridge 内で完結する形で
 管理する。
 
+## v3.0.1 — 2026-12-27（schema.sql の変更なし）
+
+- 本番の表に `step_type = 'view'` が入っていなかった（v3.0.0 の本番用の差分の書き漏れ）。本体の `supabase/migrations/20261227080000_cart_patrol_navi_step_type_view.sql` でそろえる
+- 流れの保存は「新しいステップを入れる → 流れの本体を直す → 前のステップを消す」の順に。途中で断られても、前の流れが残る
+- ステップの無い流れでは提出できない（以前はそのまま「完了」になっていた）
+
 ## v3.0.0 — 2026-12-22（承認の流れを自由に組める仕組み・docs/plan-workflow-builder.md）
 
 - 足すだけ（消す表・列は無い）。本番は `supabase/migrations/20261222120000_cart_patrol_navi_v3_0_0.sql`（この版の差分だけ）で適用する

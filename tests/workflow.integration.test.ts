@@ -231,6 +231,14 @@ test('③ 担当0人のステップがあると提出で止まる（誰でも押
   assert.equal(canActOnStep(user.other, null, { status: 'in_progress', current_step: 2 }, empty, org).ok, false)
 })
 
+test('③-2 ステップの無い流れは提出で止まる（誰も見ないまま完了にならない）', { skip }, async () => {
+  const tid = await mkFlow('空の流れ', [])
+  const sid = await mkSheet(tid, user.pa)
+  const res = await startWorkflow(sid, orgId)
+  assert.match(res.error ?? '', /ステップがありません/)
+  assert.equal((await sheetOf(sid)).status, 'draft')
+})
+
 test('④ パトロール者の部署で流れが自動で決まる（近い部署が先・2つ以上なら選べる・下書きは出ない）', { skip }, async () => {
   const org = await loadOrgRules(orgId)
   const flows = [
