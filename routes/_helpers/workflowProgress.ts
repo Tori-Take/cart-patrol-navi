@@ -12,6 +12,9 @@
 //   - 「全員」のステップは同じ step_order に 1人1行。最終承認は、同じ名前の行がそろって完了
 //   - 回付の「見る」(view) も止まるステップ
 //   - 提出・再提出のたびに、いまの流れで担当を決め直す（rebuildSheetSteps）。担当0人なら提出させない
+//
+// v3.0.1:
+//   - ステップの無い流れでは提出させない（以前はそのまま「完了」になっていた）
 
 import { getAdminSupabase } from '@/sdk'
 import { rebuildSheetSteps, emptyStepMessage } from './stepAssignee'
@@ -110,7 +113,7 @@ export async function advanceWorkflow(sheetId: string, stageOrder: number): Prom
  * 提出・再提出: 全ステップを pending に戻し、最初の stage から始める。
  * 前回の段のコメント（承認時のコメントなど）は消える前にシートのコメント欄へ写す。
  * 差戻しの理由は差戻しの時点で写してあるので、ここでは写さない。
- * 段が 1 つも無いシートは、そのまま完了にする。
+ * 段が 1 つも無い流れでは提出させない（誰も見ないまま完了になるため。v3.0.1）。
  */
 export async function startWorkflow(
   sheetId: string,
@@ -127,6 +130,14 @@ export async function startWorkflow(
   if (!sheetRow) return { error: 'シートが見つかりません' }
   const templateId  = sheetRow.workflow_template_id as string
   const patrollerId = sheetRow.patroller_id as string
+
+  // ステップの無い流れ（保存の途中で止まったものなど）は、何も書き換えずに断る
+  const { count: stepCount, error: countError } = await supabaseAdmin
+    .from('patrol_workflow_steps')
+    .select('id', { count: 'exact', head: true })
+    .eq('template_id', templateId)
+  if (countError) return { error: countError.message }
+  if (!stepCount) return { error: 'この流れにはステップがありません。管理者に知らせてください' }
 
   const { data: tplRow } = await supabaseAdmin
     .from('patrol_workflow_templates')
@@ -198,13 +209,7 @@ export async function startWorkflow(
   }
 
   const first = firstStageOrder(rebuilt.plan.map((s) => s.step_order))
-  if (first === null) {
-    const { error } = await supabaseAdmin
-      .from('patrol_check_sheets')
-      .update({ status: 'completed', current_step: 0, flow_kind: flowKind })
-      .eq('id', sheetId)
-    return error ? { error: error.message } : {}
-  }
+  if (first === null) return { error: 'この流れにはステップがありません。管理者に知らせてください' }
 
   const { error: updateError } = await supabaseAdmin
     .from('patrol_check_sheets')

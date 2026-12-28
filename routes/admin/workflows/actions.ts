@@ -5,6 +5,7 @@ const supabaseAdmin = getAdminSupabase()
 import { revalidatePath } from 'next/cache'
 import { requirePatrolAdminAction as requireOrgAccess } from '../../_helpers/patrolRole'
 import { validateFlowInput, type FlowInput } from './flowValidate'
+import { replaceSteps } from './saveSteps'
 
 // テンプレート コピー (本体 + 全ステップ)
 export async function copyWorkflowTemplateAction(
@@ -167,16 +168,18 @@ export async function saveWorkflowAction(
   }
 
   let id = templateId
+  const isNew = !id
+  let oldHeader: typeof header | null = null
   if (id) {
     const { data: tpl } = await supabaseAdmin
       .from('patrol_workflow_templates')
-      .select('organization_id')
+      .select('organization_id, name, description, flow_kind, department_id, include_child_depts, is_draft, is_active')
       .eq('id', id)
       .is('deleted_at', null)
       .single()
     if (!tpl || tpl.organization_id !== orgId) return { error: 'この流れを編集する権限がありません' }
-    const { error } = await supabaseAdmin.from('patrol_workflow_templates').update(header).eq('id', id).eq('organization_id', orgId)
-    if (error) return { error: error.message }
+    const { organization_id: _org, ...rest } = tpl as { organization_id: string } & typeof header
+    oldHeader = rest
   } else {
     const { data: last } = await supabaseAdmin
       .from('patrol_workflow_templates')
@@ -216,11 +219,34 @@ export async function saveWorkflowAction(
       assignee_user_name:  st.assignee_kind === 'patroller' ? '__patroller_self__' : null,
     }
   })
-  const { error: delErr } = await supabaseAdmin.from('patrol_workflow_steps').delete().eq('template_id', id)
-  if (delErr) return { error: delErr.message }
-  if (rows.length > 0) {
-    const { error: insErr } = await supabaseAdmin.from('patrol_workflow_steps').insert(rows)
-    if (insErr) return { error: insErr.message }
+  const flowId = id
+  const saved = await replaceSteps({
+    listStepIds: async () => {
+      const { data, error } = await supabaseAdmin.from('patrol_workflow_steps').select('id').eq('template_id', flowId)
+      return { ids: ((data ?? []) as Array<{ id: string }>).map((r) => r.id), error }
+    },
+    insertSteps: async () => {
+      if (rows.length === 0) return { ids: [], error: null }
+      const { data, error } = await supabaseAdmin.from('patrol_workflow_steps').insert(rows).select('id')
+      return { ids: ((data ?? []) as Array<{ id: string }>).map((r) => r.id), error }
+    },
+    updateHeader: async () => {
+      if (isNew) return { error: null }   // 新しい流れは、上で入れたときの値のまま
+      const { error } = await supabaseAdmin.from('patrol_workflow_templates').update(header).eq('id', flowId).eq('organization_id', orgId)
+      return { error }
+    },
+    restoreHeader: async () => {
+      if (oldHeader) await supabaseAdmin.from('patrol_workflow_templates').update(oldHeader).eq('id', flowId).eq('organization_id', orgId)
+    },
+    deleteSteps: async (ids) => {
+      const { error } = await supabaseAdmin.from('patrol_workflow_steps').delete().eq('template_id', flowId).in('id', ids)
+      return { error }
+    },
+  })
+  if (saved.error) {
+    // 新しく作った流れは、ステップの無いまま一覧に残さない
+    if (isNew) await supabaseAdmin.from('patrol_workflow_templates').delete().eq('id', flowId).eq('organization_id', orgId)
+    return { error: saved.error }
   }
 
   revalidatePath(`/org/${slug}/apps/patrol-navi/admin/workflows`)
