@@ -2,8 +2,8 @@
 
 // 承認の流れの管理画面の1件（v3.0.0）
 //   WorkflowListRow  … 広い画面の表の1行
-//   WorkflowListCard … 狭い画面（スマホ・縦のタブレット）の1枚のカード
-// どちらを出すかは page.tsx が画面の幅（lg）で決める
+//   WorkflowListCard … スマホの1枚のカード
+// どちらを出すかは page.tsx が画面の幅（md）で決める
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -174,7 +174,7 @@ export function WorkflowListCard(props: Props) {
           </div>
           <StarButton
             slug={slug} targetType="workflow" targetId={row.id} initial={row.starred}
-            className="-mr-2 -mt-2 h-10 w-10"
+            className="h-10 w-10"
           />
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -186,7 +186,7 @@ export function WorkflowListCard(props: Props) {
         </p>
       </div>
 
-      <Link href={editHref} className={cn(buttonVariants({ variant: 'outline' }), 'mt-3 h-11 w-full')}>
+      <Link href={editHref} className={cn(buttonVariants({ variant: 'outline' }), 'mt-3 h-12 w-full')}>
         <Pencil className="h-4 w-4" />編集
       </Link>
       <div className={cn('mt-2 grid gap-2', row.state === 'draft' ? 'grid-cols-2' : 'grid-cols-3')}>

@@ -5,17 +5,17 @@
  *
  * - 行クリック → 編集ページへ遷移
  * - 📋 コピー / 🗑 削除 ボタン (stopPropagation で行遷移をブロック)
- * - 狭い画面（lg 未満）では、名前の下に印と大きなボタンを並べたカードになる。
- *   広い画面の並びは lg:contents で前のまま
+ * - スマホ（md 未満）では、名前を折り返して見せ、ボタンに字を付けたカードを出す
  *
  * Server Component (page.tsx) からインライン関数を props で受け取れないため、
  * `kind` と `templateId` / `slug` を受け取り、内部で server action を呼ぶ。
  */
 
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useTransition } from 'react'
 import { Copy, Trash2, ChevronRight, Download, Pencil } from 'lucide-react'
-import { Button } from '../_ui/button'
+import { Button, buttonVariants } from '../_ui/button'
 import { StarButton } from '../_ui/StarButton'
 import { cn } from '../_ui/cn'
 import {
@@ -111,99 +111,119 @@ export function TemplateListRow({
     })
   }
 
-  // 広い画面では絵だけの小さなボタン、狭い画面では字の付いた押しやすい高さのボタン
-  const actionClass = 'h-10 px-1 text-muted-foreground hover:text-foreground lg:h-8 lg:w-8 lg:p-0'
-  const actionLabel = 'lg:hidden'
-
-  const activeBadge = (className: string) => (
-    <span className={cn(
-      'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
-      isActive
-        ? 'bg-emerald-100 text-emerald-700'
-        : 'bg-muted text-muted-foreground',
-      className,
-    )}>
-      {isActive ? '有効' : '無効'}
-    </span>
-  )
-
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={goEdit}
-      onKeyDown={(e) => { if (e.key === 'Enter') goEdit() }}
-      className={cn(
-        'flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border bg-card p-4 transition-colors hover:bg-accent/50 cursor-pointer',
-        'lg:flex-nowrap lg:items-center lg:gap-4',
-        pending && 'opacity-60 pointer-events-none',
-      )}
-    >
-      {starred !== undefined && (
-        <StarButton
-          slug={slug} targetType={kind} targetId={templateId} initial={starred}
-          className="order-last -mr-2 -mt-2 h-10 w-10 lg:order-none lg:m-0 lg:h-8 lg:w-8"
-        />
-      )}
-      <div className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary lg:flex">
-        {icon}
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex flex-wrap items-center gap-2 lg:flex-nowrap">
-          <p className="w-full font-medium break-words lg:w-auto lg:truncate">{name}</p>
-          {badge && (
-            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-              {badge}
-            </span>
-          )}
-          {activeBadge('inline-flex lg:hidden')}
-        </div>
-        {description && (
-          <p className="mt-1 text-sm text-muted-foreground break-words lg:mt-0 lg:truncate">{description}</p>
+    <div>
+      {/* PC: 1行 */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={goEdit}
+        onKeyDown={(e) => { if (e.key === 'Enter') goEdit() }}
+        className={cn(
+          'hidden items-center gap-4 rounded-lg border bg-card p-4 transition-colors hover:bg-accent/50 cursor-pointer md:flex',
+          pending && 'opacity-60 pointer-events-none',
         )}
-      </div>
-      {activeBadge('hidden lg:inline-flex')}
-      <div className="order-last w-full lg:contents">
+      >
+        {starred !== undefined && (
+          <StarButton slug={slug} targetType={kind} targetId={templateId} initial={starred} />
+        )}
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+          {icon}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <p className="font-medium truncate">{name}</p>
+            {badge && (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                {badge}
+              </span>
+            )}
+          </div>
+          {description && (
+            <p className="text-sm text-muted-foreground truncate">{description}</p>
+          )}
+        </div>
+        <span className={cn(
+          'inline-flex shrink-0 rounded-full px-2 py-0.5 text-xs font-medium',
+          isActive
+            ? 'bg-emerald-100 text-emerald-700'
+            : 'bg-muted text-muted-foreground',
+        )}>
+          {isActive ? '有効' : '無効'}
+        </span>
         <Button
-          type="button" variant="outline"
-          className="mb-2 h-11 w-full lg:hidden"
-          onClick={(e) => { e.stopPropagation(); goEdit() }}
+          type="button" variant="ghost" size="sm"
+          className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+          onClick={handleCopy}
+          title="複製"
+          aria-label="複製"
         >
-          <Pencil className="h-4 w-4" />編集
+          <Copy className="h-3.5 w-3.5" />
         </Button>
-        <div className={cn('grid gap-2 lg:contents', kind === 'checklist' ? 'grid-cols-3' : 'grid-cols-2')}>
+        {kind === 'checklist' && (
           <Button
             type="button" variant="ghost" size="sm"
-            className={actionClass}
-            onClick={handleCopy}
-            title="複製"
-            aria-label="複製"
+            className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
+            onClick={handleExport}
+            title="エクスポート"
+            aria-label="エクスポート"
           >
-            <Copy className="h-3.5 w-3.5" /><span className={actionLabel}>複製</span>
+            <Download className="h-3.5 w-3.5" />
+          </Button>
+        )}
+        <Button
+          type="button" variant="ghost" size="sm"
+          className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+          onClick={handleDelete}
+          title="削除"
+          aria-label="削除"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </Button>
+        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+      </div>
+
+      {/* スマホ: カード */}
+      <div className={cn('rounded-lg border bg-card p-4 md:hidden', pending && 'opacity-60 pointer-events-none')}>
+        <div className="cursor-pointer" onClick={goEdit}>
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="font-medium break-words">{name}</p>
+              {description && <p className="mt-0.5 text-xs text-muted-foreground break-words">{description}</p>}
+            </div>
+            {starred !== undefined && (
+              <StarButton slug={slug} targetType={kind} targetId={templateId} initial={starred} className="h-10 w-10" />
+            )}
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {badge && (
+              <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{badge}</span>
+            )}
+            <span className={cn(
+              'rounded-full px-2 py-0.5 text-xs font-medium',
+              isActive ? 'bg-emerald-100 text-emerald-700' : 'bg-muted text-muted-foreground',
+            )}>
+              {isActive ? '有効' : '無効'}
+            </span>
+          </div>
+        </div>
+        <Link href={href} className={cn(buttonVariants({ variant: 'outline' }), 'mt-3 h-12 w-full')}>
+          <Pencil className="h-4 w-4" />編集
+        </Link>
+        <div className={cn('mt-2 grid gap-2', kind === 'checklist' ? 'grid-cols-3' : 'grid-cols-2')}>
+          <Button type="button" variant="ghost" size="sm" className="h-10 w-full px-1" onClick={handleCopy}>
+            <Copy className="h-3.5 w-3.5" />複製
           </Button>
           {kind === 'checklist' && (
-            <Button
-              type="button" variant="ghost" size="sm"
-              className={actionClass}
-              onClick={handleExport}
-              title="エクスポート"
-              aria-label="エクスポート"
-            >
-              <Download className="h-3.5 w-3.5" /><span className={actionLabel}>書き出し</span>
+            <Button type="button" variant="ghost" size="sm" className="h-10 w-full px-1" onClick={handleExport}>
+              <Download className="h-3.5 w-3.5" />書き出し
             </Button>
           )}
-          <Button
-            type="button" variant="ghost" size="sm"
-            className={cn(actionClass, 'hover:text-destructive')}
-            onClick={handleDelete}
-            title="削除"
-            aria-label="削除"
-          >
-            <Trash2 className="h-3.5 w-3.5" /><span className={actionLabel}>削除</span>
+          <Button type="button" variant="ghost" size="sm" className="h-10 w-full px-1 text-destructive hover:text-destructive" onClick={handleDelete}>
+            <Trash2 className="h-3.5 w-3.5" />削除
           </Button>
         </div>
       </div>
-      <ChevronRight className="hidden h-4 w-4 shrink-0 text-muted-foreground lg:block" />
     </div>
   )
 }

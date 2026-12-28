@@ -160,7 +160,7 @@ export function NewPatrolClient({
       <div className="mb-8 flex items-center gap-2 text-sm">
         {[
           { n: 1, label: 'チェックリスト選択' },
-          { n: 2, label: '基本情報と承認の流れ' },
+          { n: 2, label: '基本情報とワークフロー' },
         ].map((s, i) => (
           <div key={s.n} className="flex items-center gap-2">
             {i > 0 && <span className="text-muted-foreground">›</span>}
@@ -258,7 +258,7 @@ export function NewPatrolClient({
                   disabled={isPending}
                 />
                 <p className="text-[11px] text-muted-foreground">
-                  代理入力の場合は変更してください（承認の流れはパトロール者の部署で決まります）
+                  代理入力の場合は変更してください（ワークフローはパトロール者の部署で決まります）
                 </p>
               </div>
 
@@ -312,13 +312,13 @@ export function NewPatrolClient({
           {/* 承認の流れ */}
           <Card className={empties.length > 0 ? 'border-destructive/40' : undefined} data-testid="route-card">
             <CardHeader>
-              <CardTitle className="text-base">{isCirculation ? '回付の流れ' : '承認の流れ'}</CardTitle>
+              <CardTitle className="text-base">{isCirculation ? 'ワークフロー（回付）' : 'ワークフロー（承認）'}</CardTitle>
               <CardDescription>
                 {usableFlows.length === 0
-                  ? 'パトロール者の部署で使える流れがありません。管理者に知らせてください'
+                  ? 'パトロール者の部署で使えるワークフローがありません。管理者に知らせてください'
                   : usableFlows.length === 1
-                  ? 'パトロール者の部署に合う流れを自動で選びました'
-                  : 'パトロール者の部署に合う流れが2つ以上あります。使う流れを選んでください'}
+                  ? 'パトロール者の部署に合うワークフローを自動で選びました'
+                  : 'パトロール者の部署に合うワークフローが2つ以上あります。使うワークフローを選んでください'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">

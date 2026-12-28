@@ -43,7 +43,7 @@ const PREVIEW_PATROLLER = '__preview_patroller__'
 
 const TYPE_OPTIONS = {
   approval: [
-    { v: 'review',        l: '確認（承認・差し戻し）' },
+    { v: 'review',        l: '承認（差し戻しあり）' },
     { v: 'comment',       l: 'コメント必須' },
     { v: 'notify',        l: 'お知らせだけ（止まらない）' },
     { v: 'final_approve', l: '最終承認' },
@@ -125,7 +125,7 @@ export function FlowBuilder({
   }
 
   const defaultName = (a: Assignee): string => {
-    const suffix = isCirc ? 'が確認' : 'の確認'
+    const suffix = isCirc ? 'が確認' : 'の承認'
     switch (a.assignee_kind) {
       case 'patroller': return `提出者${suffix}`
       case 'user':      return `${personName.get(a.user_id ?? '') ?? '担当'}${suffix}`
@@ -284,40 +284,52 @@ export function FlowBuilder({
 
   const stepOrders = ruleSteps.map((s) => s.step_order)
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">{templateId ? '承認の流れを直す' : '新しい承認の流れ'}</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          {dirty && <span className="text-xs text-amber-700">まだ保存していない直しがあります</span>}
-          {flow.state === 'draft' ? (
-            <>
-              <Button variant="outline" disabled={saving} onClick={() => save('draft', false)} data-testid="save-draft">
-                <Save className="h-4 w-4" />下書きで保存
-              </Button>
-              <Button disabled={saving} onClick={() => save('active', true)} data-testid="save-active">
-                保存して使う
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button variant="outline" disabled={saving} onClick={() => save(flow.state, false)} data-testid="save">
-                <Save className="h-4 w-4" />保存
-              </Button>
-              <Button disabled={saving} onClick={() => save(flow.state, true)} data-testid="save-close">
-                保存して一覧へ
-              </Button>
-            </>
-          )}
-        </div>
-      </div>
-
+  // 保存のボタンと知らせは、画面の上と（スマホでは）いちばん下の両方に出す
+  const saveButtons = (idSuffix: '' | '-bottom') => (
+    <>
+      {dirty && <span className="text-xs text-amber-700">まだ保存していない直しがあります</span>}
+      {flow.state === 'draft' ? (
+        <>
+          <Button variant="outline" disabled={saving} onClick={() => save('draft', false)} data-testid={`save-draft${idSuffix}`}>
+            <Save className="h-4 w-4" />下書きで保存
+          </Button>
+          <Button disabled={saving} onClick={() => save('active', true)} data-testid={`save-active${idSuffix}`}>
+            保存して使う
+          </Button>
+        </>
+      ) : (
+        <>
+          <Button variant="outline" disabled={saving} onClick={() => save(flow.state, false)} data-testid={`save${idSuffix}`}>
+            <Save className="h-4 w-4" />保存
+          </Button>
+          <Button disabled={saving} onClick={() => save(flow.state, true)} data-testid={`save-close${idSuffix}`}>
+            保存して一覧へ
+          </Button>
+        </>
+      )}
+    </>
+  )
+  const messages = (
+    <>
       {error && (
         <div className="rounded-md bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">{error}</div>
       )}
       {notice && (
         <div className="rounded-md bg-emerald-50 px-4 py-3 text-sm text-emerald-800" role="status">{notice}</div>
       )}
+    </>
+  )
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{templateId ? 'ワークフローを直す' : '新しいワークフロー'}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          {saveButtons('')}
+        </div>
+      </div>
+
+      {messages}
 
       <div className="grid gap-4 lg:grid-cols-[300px_1fr]">
         {/* ─── 左：組織表 ─── */}
@@ -383,7 +395,7 @@ export function FlowBuilder({
           <Card>
             <CardContent className="grid gap-4 pt-6 sm:grid-cols-2">
               <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="flow-name">流れの名前 <span className="text-destructive">*</span></Label>
+                <Label htmlFor="flow-name">ワークフローの名前 <span className="text-destructive">*</span></Label>
                 <Input id="flow-name" value={flow.name} onChange={(e) => updateFlow({ name: e.target.value })} placeholder="例：営業所用：支店までの4ステップ" />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
@@ -462,6 +474,14 @@ export function FlowBuilder({
             {steps.map((s, i) => {
               const n = stepNumberLabel(ruleSteps[i].step_order, stepOrders)
               const canMulti = s.assignee_kind === 'role' || s.assignee_kind === 'dept_head'
+              const stepLabel = s.parallel ? '同時に' : `${circled(n)}ステップ`
+              const moveButtons = (size: 'icon-xs' | 'icon-lg') => (
+                <>
+                  <Button variant="ghost" size={size} onClick={() => move(i, i - 1)} disabled={i === 0} aria-label="上へ"><ArrowUp /></Button>
+                  <Button variant="ghost" size={size} onClick={() => move(i, i + 1)} disabled={i === steps.length - 1} aria-label="下へ"><ArrowDown /></Button>
+                  <Button variant="ghost" size={size} onClick={() => remove(i)} aria-label="削除" className="text-destructive"><Trash2 /></Button>
+                </>
+              )
               return (
                 <div
                   key={s.key}
@@ -475,6 +495,11 @@ export function FlowBuilder({
                   )}
                   data-testid="step-card"
                 >
+                  {/* スマホ: 番号と並べ替えのボタンを上の段に置き、下の欄にカードの幅を全部使う */}
+                  <div className="mb-2 flex items-center justify-between md:hidden">
+                    <span className="text-sm font-bold text-primary">{stepLabel}</span>
+                    <div className="flex gap-1">{moveButtons('icon-lg')}</div>
+                  </div>
                   <div className="flex items-start gap-2">
                     <span
                       draggable
@@ -484,11 +509,11 @@ export function FlowBuilder({
                     >
                       <GripVertical className="h-4 w-4" />
                     </span>
-                    <span className="mt-1 w-20 shrink-0 whitespace-nowrap text-sm font-bold text-primary">
-                      {s.parallel ? '同時に' : `${circled(n)}ステップ`}
+                    <span className="mt-1 hidden w-20 shrink-0 whitespace-nowrap text-sm font-bold text-primary md:block">
+                      {stepLabel}
                     </span>
                     <div className="min-w-0 flex-1 space-y-2">
-                      <div className="flex flex-wrap gap-2">
+                      <div className="grid grid-cols-1 flex-wrap gap-2 md:flex">
                         <Input
                           value={s.step_name}
                           onChange={(e) => updateStep(i, { step_name: e.target.value })}
@@ -570,11 +595,7 @@ export function FlowBuilder({
                         )}
                       </div>
                     </div>
-                    <div className="flex shrink-0 flex-col gap-1">
-                      <Button variant="ghost" size="icon-xs" onClick={() => move(i, i - 1)} disabled={i === 0} aria-label="上へ"><ArrowUp /></Button>
-                      <Button variant="ghost" size="icon-xs" onClick={() => move(i, i + 1)} disabled={i === steps.length - 1} aria-label="下へ"><ArrowDown /></Button>
-                      <Button variant="ghost" size="icon-xs" onClick={() => remove(i)} aria-label="削除" className="text-destructive"><Trash2 /></Button>
-                    </div>
+                    <div className="hidden shrink-0 flex-col gap-1 md:flex">{moveButtons('icon-xs')}</div>
                   </div>
                 </div>
               )
@@ -651,6 +672,14 @@ export function FlowBuilder({
               </p>
             </CardContent>
           </Card>
+        </div>
+      </div>
+
+      {/* スマホ: ステップを作り終えた所からも保存できるように、下にも出す */}
+      <div className="space-y-3 md:hidden" data-testid="save-area-bottom">
+        {messages}
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {saveButtons('-bottom')}
         </div>
       </div>
 

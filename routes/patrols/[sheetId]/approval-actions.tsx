@@ -174,7 +174,7 @@ export function ApprovalActions({
       {!isNotify && (
         <p className="text-xs text-muted-foreground">
           {isView
-            ? '💡 「確認しました」を押すと次の人へ回ります。回付は差し戻しのない流れです。'
+            ? '💡 「確認しました」を押すと次の人へ回ります。回付に差し戻しはありません。'
             : isComment
             ? '💡 コメントを入力して投稿すると、ワークフローが自動で次へ進みます。'
             : `💡 「意見を求める」でスレッドに移動して @mention で質問できます。差戻しにはコメント（理由）が必須です。`

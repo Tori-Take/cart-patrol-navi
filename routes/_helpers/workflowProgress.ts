@@ -137,7 +137,7 @@ export async function startWorkflow(
     .select('id', { count: 'exact', head: true })
     .eq('template_id', templateId)
   if (countError) return { error: countError.message }
-  if (!stepCount) return { error: 'この流れにはステップがありません。管理者に知らせてください' }
+  if (!stepCount) return { error: 'このワークフローにはステップがありません。管理者に知らせてください' }
 
   const { data: tplRow } = await supabaseAdmin
     .from('patrol_workflow_templates')
@@ -209,7 +209,7 @@ export async function startWorkflow(
   }
 
   const first = firstStageOrder(rebuilt.plan.map((s) => s.step_order))
-  if (first === null) return { error: 'この流れにはステップがありません。管理者に知らせてください' }
+  if (first === null) return { error: 'このワークフローにはステップがありません。管理者に知らせてください' }
 
   const { error: updateError } = await supabaseAdmin
     .from('patrol_check_sheets')

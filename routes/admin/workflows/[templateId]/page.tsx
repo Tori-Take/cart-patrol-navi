@@ -74,7 +74,7 @@ export default async function WorkflowTemplatePage({
           className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          承認の流れの一覧
+          ワークフローの一覧
         </Link>
 
         <FlowBuilder

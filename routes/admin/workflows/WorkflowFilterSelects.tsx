@@ -1,6 +1,6 @@
 'use client'
 
-// 承認の流れの絞り込み（狭い画面用）。
+// 承認の流れの絞り込み（スマホ用）。
 // 部署が多いと丸いボタンが何段にもなって一覧が下へ押し出されるので、選ぶ欄にまとめる。
 // 絞り込みの中身（URL の star・kind・dept）は、広い画面の丸いボタンと同じ
 
@@ -30,7 +30,7 @@ export function WorkflowFilterSelects({
   const selectClass = 'h-10 min-w-0 flex-1 rounded-md border bg-background px-1 text-base'
 
   return (
-    <div className="mb-4 flex items-center gap-2 lg:hidden" data-testid="workflow-filters-narrow">
+    <div className="mb-4 flex items-center gap-2 md:hidden" data-testid="workflow-filters-narrow">
       <button
         type="button"
         aria-pressed={starOn}

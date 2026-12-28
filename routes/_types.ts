@@ -97,7 +97,7 @@ export const STEP_TYPE_DESC: Record<PatrolWorkflowStepType, string> = {
   comment:       'コメント必須で次へ進める。被パトロール者の応答ステップ向け',
   notify:        '担当者が閲覧したかどうかだけ記録。フロー進行をブロックしない',
   final_approve: '承認 = シート完了。並列内に 1 つあれば全体完了',
-  view:          '回付の流れ。「確認しました」を押すと次の人へ回る（差し戻し無し）',
+  view:          '回付のワークフロー。「確認しました」を押すと次の人へ回る（差し戻し無し）',
 }
 
 export type PatrolSheetStatus = 'draft' | 'in_progress' | 'completed' | 'remanded'
