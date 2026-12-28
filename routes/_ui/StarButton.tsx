@@ -18,6 +18,12 @@ export function StarButton({
 }) {
   const [on, setOn] = useState(initial)
   const [pending, start] = useTransition()
+  // 同じものの☆が画面に2つある（表の行とカード）ので、片方で変えたら、もう片方も新しい値に合わせる
+  const [prevInitial, setPrevInitial] = useState(initial)
+  if (prevInitial !== initial) {
+    setPrevInitial(initial)
+    setOn(initial)
+  }
   return (
     <button
       type="button"

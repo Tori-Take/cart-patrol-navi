@@ -48,7 +48,7 @@ async function loadForAct(
   return { step, sheet, proxyFor: check.proxyFor }
 }
 
-// ─── ステップ承認（回付の「見ました」も同じ） ───────────────────────
+// ─── ステップ承認（回付の「確認しました」も同じ） ───────────────────────
 
 export async function approveStepAction(
   slug: string,

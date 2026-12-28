@@ -40,8 +40,8 @@ export function validateFlowInput(input: FlowInput): string | null {
     if (!st.step_name?.trim()) return `${n}番目のステップの名前を入力してください`
     if (!allowed.includes(st.step_type)) {
       return input.flow_kind === 'circulation'
-        ? `${n}番目のステップ：回付の流れでは「見る」か「お知らせだけ」を選んでください`
-        : `${n}番目のステップ：承認の流れでは「見る」は使えません`
+        ? `${n}番目のステップ：回付の流れでは「確認」か「お知らせだけ」を選んでください`
+        : `${n}番目のステップ：承認の流れでは、回付の「確認」は使えません`
     }
     if (!['role', 'user', 'dept_head', 'patroller'].includes(st.assignee_kind)) return `${n}番目のステップの担当が正しくありません`
     if (st.assignee_kind === 'role' && !st.role_id) return `${n}番目のステップ「${st.step_name}」の担当を決めてください`

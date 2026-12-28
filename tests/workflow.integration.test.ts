@@ -291,7 +291,7 @@ test('⑥ 差し戻し：1つ前のステップへ戻る／最初のステップ
   assert.equal(await remandToPrevious(sid, 1), false)
 })
 
-test('⑦ 回付は「見ました」で最後まで回り、回付済み（flow_kind=circulation）になる', { skip }, async () => {
+test('⑦ 回付は「確認しました」で最後まで回り、回付済み（flow_kind=circulation）になる', { skip }, async () => {
   const org = await loadOrgRules(orgId)
   const tid = await mkFlow('⑦回付', [
     { name: '工事管理者が見る', order: 1, role: 'kouji', scope: 'same', type: 'view' },

@@ -49,7 +49,7 @@ const TYPE_OPTIONS = {
     { v: 'final_approve', l: '最終承認' },
   ],
   circulation: [
-    { v: 'view',   l: '見る（「見ました」で次へ）' },
+    { v: 'view',   l: '確認（「確認しました」で次へ）' },
     { v: 'notify', l: 'お知らせだけ（止まらない）' },
   ],
 } as const
@@ -125,7 +125,7 @@ export function FlowBuilder({
   }
 
   const defaultName = (a: Assignee): string => {
-    const suffix = isCirc ? 'が見る' : 'の確認'
+    const suffix = isCirc ? 'が確認' : 'の確認'
     switch (a.assignee_kind) {
       case 'patroller': return `提出者${suffix}`
       case 'user':      return `${personName.get(a.user_id ?? '') ?? '担当'}${suffix}`
@@ -393,7 +393,7 @@ export function FlowBuilder({
               <div className="space-y-1.5">
                 <Label>種類</Label>
                 <div className="flex gap-2" role="radiogroup">
-                  {([['approval', '承認', '承認・差し戻しがある'], ['circulation', '回付', '回して見てもらうだけ']] as const).map(([v, l, d]) => (
+                  {([['approval', '承認', '承認・差し戻しがある'], ['circulation', '回付', '回して確認してもらうだけ']] as const).map(([v, l, d]) => (
                     <button
                       key={v}
                       type="button"

@@ -356,7 +356,7 @@ export function NewPatrolClient({
               {plan.length > 0 && (
                 <div className="space-y-1.5" data-testid="route-preview">
                   <p className="text-xs font-medium text-muted-foreground">
-                    {isCirculation ? 'この順に回して見てもらいます' : 'この順で回ります'}
+                    {isCirculation ? 'この順に回して確認してもらいます' : 'この順で回ります'}
                   </p>
                   <ol className="space-y-1.5">
                     {plan.map((p, i) => {

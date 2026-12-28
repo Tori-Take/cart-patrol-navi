@@ -32,6 +32,7 @@ const STEP_TYPE_LABEL: Record<string, string> = {
   comment: 'コメント',
   final_approve: '最終承認',
   notify: '閲覧',
+  view: '確認（回付）',
 }
 
 export async function GET(

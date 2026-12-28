@@ -6,11 +6,13 @@ import { cn }            from '../../_ui/cn'
 import { Plus, GitBranch, ArrowLeft } from 'lucide-react'
 import { canManageTemplates } from '../../_helpers/patrolRole'
 import { loadMyStars, starsFirst } from '../../_helpers/bookmarks'
-import { WorkflowListRow, type WorkflowRowData } from './WorkflowListRow'
+import { WorkflowFilterSelects } from './WorkflowFilterSelects'
+import { WorkflowListCard, WorkflowListRow, type WorkflowRowData } from './WorkflowListRow'
 
 // v3.0.0: 承認の流れの管理画面。
 //   1行に ☆／名前／種類（承認・回付）／使う部署／ステップの数／状態（使う・使わない・下書き）／最後に直した日
 //   右に「編集・複製・使う⇔使わない・削除」。上で ☆だけ・種類・部署を絞り込む
+//   表は横に 720px 以上いるので、狭い画面（lg 未満）では1件ずつのカードにする
 export default async function WorkflowsPage({
   params,
   searchParams,
@@ -122,7 +124,8 @@ export default async function WorkflowsPage({
         </div>
 
         {/* 絞り込み */}
-        <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="workflow-filters">
+        <WorkflowFilterSelects listBase={listBase} star={sp.star} kind={sp.kind} dept={sp.dept} depts={depts} />
+        <div className="mb-4 hidden flex-wrap items-center gap-2 lg:flex" data-testid="workflow-filters">
           <Link href={href({ star: sp.star === '1' ? undefined : '1' })} className={chip(sp.star === '1')}>☆だけ</Link>
           <span className="mx-1 h-4 w-px bg-border" />
           <Link href={href({ kind: undefined })} className={chip(!sp.kind)}>すべての種類</Link>
@@ -147,7 +150,9 @@ export default async function WorkflowsPage({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
+          <>
+          {/* 広い画面: 表 */}
+          <div className="hidden overflow-x-auto rounded-lg border lg:block">
             <table className="w-full min-w-[720px] text-sm" data-testid="workflow-table">
               <thead>
                 <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
@@ -168,6 +173,14 @@ export default async function WorkflowsPage({
               </tbody>
             </table>
           </div>
+
+          {/* 狭い画面: 1件ずつのカード */}
+          <div className="space-y-3 lg:hidden" data-testid="workflow-cards">
+            {rows.map((r) => (
+              <WorkflowListCard key={r.id} slug={slug} row={r} editHref={`${listBase}/${r.id}`} />
+            ))}
+          </div>
+          </>
         )}
       </div>
     </PatrolLayout>
