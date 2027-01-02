@@ -110,7 +110,7 @@ export async function deleteWorkflowTemplateAction(
     .eq('workflow_template_id', templateId)
     .is('deleted_at', null)
   if ((usedCount ?? 0) > 0) {
-    return { error: `この流れを使ったパトロールの記録が ${usedCount} 件あるので消せません。「使わない」にしてください` }
+    return { error: `このワークフローを使ったパトロールの記録が ${usedCount} 件あるので消せません。「使わない」にしてください` }
   }
 
   const { error } = await supabaseAdmin
@@ -177,7 +177,7 @@ export async function saveWorkflowAction(
       .eq('id', id)
       .is('deleted_at', null)
       .single()
-    if (!tpl || tpl.organization_id !== orgId) return { error: 'この流れを編集する権限がありません' }
+    if (!tpl || tpl.organization_id !== orgId) return { error: 'このワークフローを編集する権限がありません' }
     const { organization_id: _org, ...rest } = tpl as { organization_id: string } & typeof header
     oldHeader = rest
   } else {
@@ -268,9 +268,9 @@ export async function setWorkflowActiveAction(
     .select('organization_id, is_draft')
     .eq('id', templateId)
     .single()
-  if (!tpl || tpl.organization_id !== actor.organizationId) return { error: 'この流れを変える権限がありません' }
+  if (!tpl || tpl.organization_id !== actor.organizationId) return { error: 'このワークフローを変える権限がありません' }
   if (active && (tpl as { is_draft?: boolean }).is_draft) {
-    return { error: '下書きの流れは、組み立て画面で「保存して使う」を押してください' }
+    return { error: '下書きのワークフローは、組み立て画面で「保存して使う」を押してください' }
   }
   const { error } = await supabaseAdmin
     .from('patrol_workflow_templates')

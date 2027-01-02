@@ -10,7 +10,7 @@
 //
 // v3.0.0:
 //   - 「全員」のステップは同じ step_order に 1人1行。最終承認は、同じ名前の行がそろって完了
-//   - 回付の「見る」(view) も止まるステップ
+//   - 回付の「確認」(view) も止まるステップ
 //   - 提出・再提出のたびに、いまの流れで担当を決め直す（rebuildSheetSteps）。担当0人なら提出させない
 //
 // v3.0.1:
@@ -137,7 +137,7 @@ export async function startWorkflow(
     .select('id', { count: 'exact', head: true })
     .eq('template_id', templateId)
   if (countError) return { error: countError.message }
-  if (!stepCount) return { error: 'この流れにはステップがありません。管理者に知らせてください' }
+  if (!stepCount) return { error: 'このワークフローにはステップがありません。管理者に知らせてください' }
 
   const { data: tplRow } = await supabaseAdmin
     .from('patrol_workflow_templates')
@@ -209,7 +209,7 @@ export async function startWorkflow(
   }
 
   const first = firstStageOrder(rebuilt.plan.map((s) => s.step_order))
-  if (first === null) return { error: 'この流れにはステップがありません。管理者に知らせてください' }
+  if (first === null) return { error: 'このワークフローにはステップがありません。管理者に知らせてください' }
 
   const { error: updateError } = await supabaseAdmin
     .from('patrol_check_sheets')

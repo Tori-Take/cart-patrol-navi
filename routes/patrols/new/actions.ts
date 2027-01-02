@@ -54,7 +54,7 @@ export async function createPatrolSheetAction(
     org.depts,
   )
   if (usable.length === 0) {
-    return { error: 'この承認の流れは、パトロール者の部署では使えません' }
+    return { error: 'このワークフローは、パトロール者の部署では使えません' }
   }
 
   // ─── パトロールシートを作成 ─────────────────────────────────

@@ -28,7 +28,7 @@ const CIRCULATION_TYPES = ['view', 'notify'] as const
 
 /** 入力を確かめる（画面でも同じ決まりで止めるが、サーバーでも必ず見る） */
 export function validateFlowInput(input: FlowInput): string | null {
-  if (!input.name?.trim()) return '流れの名前を入力してください'
+  if (!input.name?.trim()) return 'ワークフローの名前を入力してください'
   if (!['approval', 'circulation'].includes(input.flow_kind)) return '種類が正しくありません'
   if (!['draft', 'active', 'inactive'].includes(input.state)) return '状態が正しくありません'
   if (input.state !== 'draft' && input.steps.length === 0) return 'ステップを1つ以上入れてください（作りかけは下書きで保存できます）'
@@ -40,8 +40,8 @@ export function validateFlowInput(input: FlowInput): string | null {
     if (!st.step_name?.trim()) return `${n}番目のステップの名前を入力してください`
     if (!allowed.includes(st.step_type)) {
       return input.flow_kind === 'circulation'
-        ? `${n}番目のステップ：回付の流れでは「見る」か「お知らせだけ」を選んでください`
-        : `${n}番目のステップ：承認の流れでは「見る」は使えません`
+        ? `${n}番目のステップ：回付のワークフローでは「確認」か「お知らせだけ」を選んでください`
+        : `${n}番目のステップ：承認のワークフローでは、回付の「確認」は使えません`
     }
     if (!['role', 'user', 'dept_head', 'patroller'].includes(st.assignee_kind)) return `${n}番目のステップの担当が正しくありません`
     if (st.assignee_kind === 'role' && !st.role_id) return `${n}番目のステップ「${st.step_name}」の担当を決めてください`

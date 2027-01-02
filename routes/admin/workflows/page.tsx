@@ -6,11 +6,13 @@ import { cn }            from '../../_ui/cn'
 import { Plus, GitBranch, ArrowLeft } from 'lucide-react'
 import { canManageTemplates } from '../../_helpers/patrolRole'
 import { loadMyStars, starsFirst } from '../../_helpers/bookmarks'
-import { WorkflowListRow, type WorkflowRowData } from './WorkflowListRow'
+import { WorkflowFilterSelects } from './WorkflowFilterSelects'
+import { WorkflowListCard, WorkflowListRow, type WorkflowRowData } from './WorkflowListRow'
 
 // v3.0.0: 承認の流れの管理画面。
 //   1行に ☆／名前／種類（承認・回付）／使う部署／ステップの数／状態（使う・使わない・下書き）／最後に直した日
 //   右に「編集・複製・使う⇔使わない・削除」。上で ☆だけ・種類・部署を絞り込む
+//   スマホ（md 未満）では表が入らないので、1件ずつのカードにする
 export default async function WorkflowsPage({
   params,
   searchParams,
@@ -110,19 +112,20 @@ export default async function WorkflowsPage({
               <ArrowLeft className="h-3.5 w-3.5" />
               管理メニュー
             </Link>
-            <h1 className="text-2xl font-bold">承認の流れ</h1>
+            <h1 className="text-2xl font-bold">ワークフロー</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              パトロールを始めると、パトロール者の部署に合う流れが自動で選ばれます
+              パトロールを始めると、パトロール者の部署に合うワークフローが自動で選ばれます
             </p>
           </div>
           <Link href={`${listBase}/new`} className={cn(buttonVariants())}>
             <Plus className="h-4 w-4" />
-            新しい流れ
+            新しいワークフロー
           </Link>
         </div>
 
         {/* 絞り込み */}
-        <div className="mb-4 flex flex-wrap items-center gap-2" data-testid="workflow-filters">
+        <WorkflowFilterSelects listBase={listBase} star={sp.star} kind={sp.kind} dept={sp.dept} depts={depts} />
+        <div className="mb-4 hidden flex-wrap items-center gap-2 md:flex" data-testid="workflow-filters">
           <Link href={href({ star: sp.star === '1' ? undefined : '1' })} className={chip(sp.star === '1')}>☆だけ</Link>
           <span className="mx-1 h-4 w-px bg-border" />
           <Link href={href({ kind: undefined })} className={chip(!sp.kind)}>すべての種類</Link>
@@ -139,20 +142,22 @@ export default async function WorkflowsPage({
         {rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16 text-center text-muted-foreground">
             <GitBranch className="mb-3 h-10 w-10 opacity-30" />
-            <p className="text-sm font-medium">{all.length === 0 ? '承認の流れがありません' : '条件に合う流れがありません'}</p>
+            <p className="text-sm font-medium">{all.length === 0 ? 'ワークフローがありません' : '条件に合うワークフローがありません'}</p>
             {all.length === 0 && (
               <Link href={`${listBase}/new`} className={cn(buttonVariants({ variant: 'outline' }), 'mt-4')}>
-                最初の流れを作る
+                最初のワークフローを作る
               </Link>
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto rounded-lg border">
+          <>
+          {/* PC: 表 */}
+          <div className="hidden overflow-x-auto rounded-lg border md:block">
             <table className="w-full min-w-[720px] text-sm" data-testid="workflow-table">
               <thead>
                 <tr className="border-b bg-muted/50 text-left text-xs text-muted-foreground">
                   <th className="w-10 px-2 py-2.5" aria-label="☆" />
-                  <th className="px-3 py-2.5 font-medium">流れの名前</th>
+                  <th className="px-3 py-2.5 font-medium">ワークフローの名前</th>
                   <th className="px-3 py-2.5 font-medium">種類</th>
                   <th className="px-3 py-2.5 font-medium">使う部署</th>
                   <th className="px-3 py-2.5 text-center font-medium">ステップ</th>
@@ -168,6 +173,14 @@ export default async function WorkflowsPage({
               </tbody>
             </table>
           </div>
+
+          {/* スマホ: 1件ずつのカード */}
+          <div className="space-y-3 md:hidden" data-testid="workflow-cards">
+            {rows.map((r) => (
+              <WorkflowListCard key={r.id} slug={slug} row={r} editHref={`${listBase}/${r.id}`} />
+            ))}
+          </div>
+          </>
         )}
       </div>
     </PatrolLayout>

@@ -61,7 +61,7 @@ export type PatrolWorkflowTemplate = {
 }
 
 // v2.2.0: 4 種別
-// v3.0.0: 回付の「見る」(view)
+// v3.0.0: 回付の「確認」(view)
 export type PatrolWorkflowStepType = 'review' | 'comment' | 'notify' | 'final_approve' | 'view'
 
 export type PatrolWorkflowStep = {
@@ -89,7 +89,7 @@ export const STEP_TYPE_LABEL: Record<PatrolWorkflowStepType, string> = {
   comment:       'コメント',
   notify:        '閲覧記録',
   final_approve: '最終承認',
-  view:          '見る（回付）',
+  view:          '確認（回付）',
 }
 
 export const STEP_TYPE_DESC: Record<PatrolWorkflowStepType, string> = {
@@ -97,7 +97,7 @@ export const STEP_TYPE_DESC: Record<PatrolWorkflowStepType, string> = {
   comment:       'コメント必須で次へ進める。被パトロール者の応答ステップ向け',
   notify:        '担当者が閲覧したかどうかだけ記録。フロー進行をブロックしない',
   final_approve: '承認 = シート完了。並列内に 1 つあれば全体完了',
-  view:          '回付の流れ。「見ました」を押すと次の人へ回る（差し戻し無し）',
+  view:          '回付のワークフロー。「確認しました」を押すと次の人へ回る（差し戻し無し）',
 }
 
 export type PatrolSheetStatus = 'draft' | 'in_progress' | 'completed' | 'remanded'

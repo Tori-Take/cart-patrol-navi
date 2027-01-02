@@ -189,7 +189,7 @@ export default async function PatrolPrintPage({
         </table>
 
         {/* 承認フロー */}
-        <h2 className="mb-2 text-base font-bold">承認フロー</h2>
+        <h2 className="mb-2 text-base font-bold">ワークフロー</h2>
         <table className="mb-5 w-full border-collapse text-sm avoid-break">
           <thead>
             <tr className="bg-gray-100">

@@ -15,7 +15,7 @@ interface ApprovalActionsProps {
   stepName: string
   stepType: PatrolWorkflowStepType
   initialComment?: string
-  isCirculation?: boolean          // v3.0.0: 回付の流れ（「見ました」だけ）
+  isCirculation?: boolean          // v3.0.0: 回付の流れ（「確認しました」だけ）
   proxyForName?:  string | null    // v3.0.0: 上の部署の長として代わりに押すとき、誰の代わりか
 }
 
@@ -78,7 +78,7 @@ export function ApprovalActions({
   }
 
   // ステップ種別ごとのラベル
-  const primaryLabel  = isView    ? '見ました'
+  const primaryLabel  = isView    ? '確認しました'
                       : isComment ? 'コメントを投稿'
                       : isFinal   ? '最終承認する（シート完了）'
                       : isNotify  ? '閲覧しました'
@@ -174,7 +174,7 @@ export function ApprovalActions({
       {!isNotify && (
         <p className="text-xs text-muted-foreground">
           {isView
-            ? '💡 「見ました」を押すと次の人へ回ります。回付は差し戻しのない流れです。'
+            ? '💡 「確認しました」を押すと次の人へ回ります。回付に差し戻しはありません。'
             : isComment
             ? '💡 コメントを入力して投稿すると、ワークフローが自動で次へ進みます。'
             : `💡 「意見を求める」でスレッドに移動して @mention で質問できます。差戻しにはコメント（理由）が必須です。`
